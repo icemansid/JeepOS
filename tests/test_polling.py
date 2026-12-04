@@ -2,9 +2,11 @@ import time
 import statistics
 import obd
 
-PORT = (
-    "/dev/serial/by-id/"
-    "usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0"
+import argparse
+
+from src.obd.adapter import (
+    AdapterDiscoveryError,
+    resolve_port,
 )
 
 BAUDRATE = 115200
@@ -12,10 +14,27 @@ SAMPLES = 10
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="JeepOS OBD-II hardware diagnostics"
+    )
+
+    parser.add_argument(
+        "--port",
+        default=None,
+        help="Serial port override (default: automatic discovery)",
+    )
+
+    args = parser.parse_args()
+
+    try:
+        port = resolve_port(args.port)
+    except (AdapterDiscoveryError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
     print("=== JeepOS OBD-II Performance Benchmark ===")
 
     connection = obd.OBD(
-        portstr=PORT,
+        portstr=port,
         baudrate=BAUDRATE,
         protocol="2",
         fast=False,
@@ -25,7 +44,7 @@ def main():
     try:
         if not connection.is_connected():
             print("Unable to connect to vehicle.")
-            return
+            return 1
 
         print(f"Protocol: {connection.protocol_name()}")
         print(f"Samples per command: {SAMPLES}\n")
@@ -93,4 +112,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

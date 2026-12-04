@@ -3,6 +3,7 @@ from typing import Optional
 
 import obd
 
+from src.obd.adapter import AdapterDiscoveryError, resolve_port
 from src.obd.cache import TelemetryCache
 from src.obd.health import ConnectionHealth
 from src.obd.poller import SensorPoller
@@ -14,10 +15,7 @@ from src.obd.telemetry import VehicleTelemetry
 logger = logging.getLogger(__name__)
 
 
-DEFAULT_PORT = (
-    "/dev/serial/by-id/"
-    "usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0"
-)
+DEFAULT_PORT = None
 
 
 class OBDVehicle(VehicleDataSource):
@@ -37,7 +35,7 @@ class OBDVehicle(VehicleDataSource):
 
     def __init__(
         self,
-        port: str = DEFAULT_PORT,
+        port: Optional[str] = DEFAULT_PORT,
         baudrate: int = 115200,
         protocol: str = "2",
         timeout: float = 2.0,
@@ -72,8 +70,12 @@ class OBDVehicle(VehicleDataSource):
         self.health.reset()
 
         try:
+            selected_port = resolve_port(self.port)
+
+            logger.info("Using OBD-II adapter: %s", selected_port)
+
             self._connection = obd.OBD(
-                portstr=self.port,
+                portstr=selected_port,
                 baudrate=self.baudrate,
                 protocol=self.protocol,
                 fast=False,
@@ -105,9 +107,14 @@ class OBDVehicle(VehicleDataSource):
                     supported,
                 )
 
+            self.health.reset()
             self.poller.start()
 
             return True
+
+        except AdapterDiscoveryError as error:
+            logger.warning("%s", error)
+            return False
 
         except Exception:
             logger.exception(

@@ -98,7 +98,7 @@ def parse_arguments():
     parser.add_argument(
         "--port",
         default=DEFAULT_PORT,
-        help="OBD-II serial device",
+        help="OBD-II serial device (default: JEEPOS_OBD_PORT or automatic discovery)",
     )
 
     parser.add_argument(

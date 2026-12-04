@@ -10,7 +10,7 @@ from src.obd.vehicle import OBDVehicle
 class TestOBDVehicle(unittest.TestCase):
 
     def setUp(self):
-        self.vehicle = OBDVehicle()
+        self.vehicle = OBDVehicle(port="/dev/test-obd")
 
         self.connection = MagicMock()
 
@@ -164,7 +164,7 @@ class TestOBDVehicle(unittest.TestCase):
 
     @patch("src.obd.vehicle.obd.OBD")
     def test_connection_failure(self, mock_obd):
-        vehicle = OBDVehicle()
+        vehicle = OBDVehicle(port="/dev/test-obd")
         self.addCleanup(vehicle.disconnect)
 
         connection = mock_obd.return_value
@@ -181,7 +181,7 @@ class TestOBDVehicle(unittest.TestCase):
 
     @patch("src.obd.vehicle.obd.OBD")
     def test_successful_connection(self, mock_obd):
-        vehicle = OBDVehicle()
+        vehicle = OBDVehicle(port="/dev/test-obd")
         self.addCleanup(vehicle.disconnect)
 
         connection = mock_obd.return_value
@@ -200,7 +200,7 @@ class TestOBDVehicle(unittest.TestCase):
 
     @patch("src.obd.vehicle.obd.OBD")
     def test_unsupported_sensor_discovery(self, mock_obd):
-        vehicle = OBDVehicle()
+        vehicle = OBDVehicle(port="/dev/test-obd")
         self.addCleanup(vehicle.disconnect)
 
         connection = mock_obd.return_value

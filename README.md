@@ -484,3 +484,53 @@ validated before relying on them during vehicle operation.
 
 A software license has not yet been selected.
 
+### OBD-II Adapter Selection
+
+JeepOS selects the serial adapter in the following order:
+
+1. Explicit `--port` command-line argument.
+2. `JEEPOS_OBD_PORT` environment variable.
+3. Automatic discovery of a recognized USB OBD-II adapter.
+
+Automatic discovery currently supports the Vgate vLinker FS
+with USB vendor ID `0403`, product ID `6015`, and matching
+USB product identification.
+
+Other compatible serial OBD-II adapters can be configured
+explicitly.
+
+Automatic discovery:
+
+    python -m src.main --source obd
+
+Explicit serial device:
+
+    python -m src.main --source obd --port /dev/ttyUSB0
+
+Environment variable:
+
+    export JEEPOS_OBD_PORT=/dev/ttyUSB0
+    python -m src.main --source obd
+
+Persistent serial device paths can be inspected with:
+
+    ls -l /dev/serial/by-id/
+
+Persistent paths are recommended for explicit configuration
+because Linux serial device numbering may change.
+
+If no recognized adapter is available, JeepOS waits and
+retries automatically.
+
+If multiple recognized adapters are available, an explicit
+port configuration is required.
+
+The adapter is resolved again during each connection attempt.
+
+The hardware diagnostic tools use the same selection logic:
+
+    python -m tests.test_adapter
+    python -m tests.test_vehicle
+    python -m tests.test_polling
+
+Each diagnostic tool also accepts the `--port` argument.

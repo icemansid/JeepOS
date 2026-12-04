@@ -1,9 +1,11 @@
 import serial
 import time
 
-PORT = (
-    "/dev/serial/by-id/"
-    "usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0"
+import argparse
+
+from src.obd.adapter import (
+    AdapterDiscoveryError,
+    resolve_port,
 )
 
 BAUDRATE = 115200
@@ -34,8 +36,25 @@ def send_command(adapter, command, timeout=5):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="JeepOS OBD-II hardware diagnostics"
+    )
+
+    parser.add_argument(
+        "--port",
+        default=None,
+        help="Serial port override (default: automatic discovery)",
+    )
+
+    args = parser.parse_args()
+
+    try:
+        port = resolve_port(args.port)
+    except (AdapterDiscoveryError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
     print("=== JeepOS OBD-II Adapter Diagnostics ===")
-    print(f"Port: {PORT}")
+    print(f"Port: {port}")
     print(f"Baud rate: {BAUDRATE}")
 
     commands = [
@@ -55,7 +74,7 @@ def main():
 
     try:
         with serial.Serial(
-            port=PORT,
+            port=port,
             baudrate=BAUDRATE,
             timeout=0.1,
             write_timeout=3,
@@ -71,7 +90,8 @@ def main():
 
     except serial.SerialException as error:
         print(f"Serial error: {error}")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

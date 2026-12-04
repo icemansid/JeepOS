@@ -15,15 +15,27 @@
 - Model: vLinker FS
 - USB chipset: FTDI FT-X
 - USB ID: 0403:6015
-- Serial number: YOUR-SERIAL
 - Serial baud rate: 115200
 - Linux driver: ftdi_sio
 - ELM identification: ELM327 v2.3
 - STN identification: STN1170 v4.3.2
 
-## Persistent Serial Device
+## Serial Device Configuration
 
-/dev/serial/by-id/usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0
+The verified adapter supports automatic discovery.
+
+Inspect available persistent serial device paths:
+
+    ls -l /dev/serial/by-id/
+
+Example persistent device path:
+
+    /dev/serial/by-id/usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0
+
+The serial number varies between individual adapters.
+
+An explicit port can be configured using `--port` or
+the `JEEPOS_OBD_PORT` environment variable.
 
 ## Performance Benchmark
 

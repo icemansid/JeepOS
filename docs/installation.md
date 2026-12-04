@@ -367,35 +367,75 @@ not required for the JeepOS KMSDRM graphics engine.
 
 Connect the USB OBD-II adapter.
 
-Inspect available USB devices.
+Verify USB enumeration:
 
     lsusb
 
-Inspect persistent serial device paths.
+Inspect available serial devices:
+
+    python -m serial.tools.list_ports -v
+
+Verify automatic discovery:
+
+    python -c "from src.obd.adapter import discover_adapters; print(discover_adapters())"
+
+The verified Vgate vLinker FS should appear as a recognized
+serial device.
+
+### OBD-II Adapter Selection
+
+JeepOS selects the serial adapter in the following order:
+
+1. Explicit `--port` command-line argument.
+2. `JEEPOS_OBD_PORT` environment variable.
+3. Automatic discovery of a recognized USB OBD-II adapter.
+
+Automatic discovery currently supports the Vgate vLinker FS
+with USB vendor ID `0403`, product ID `6015`, and matching
+USB product identification.
+
+Other compatible serial OBD-II adapters can be configured
+explicitly.
+
+Automatic discovery:
+
+    python -m src.main --source obd
+
+Explicit serial device:
+
+    python -m src.main --source obd --port /dev/ttyUSB0
+
+Environment variable:
+
+    export JEEPOS_OBD_PORT=/dev/ttyUSB0
+    python -m src.main --source obd
+
+Persistent serial device paths can be inspected with:
 
     ls -l /dev/serial/by-id/
 
-The verified development adapter uses:
+Persistent paths are recommended for explicit configuration
+because Linux serial device numbering may change.
 
-    /dev/serial/by-id/usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0
+If no recognized adapter is available, JeepOS waits and
+retries automatically.
 
-The serial number is specific to the development adapter.
+If multiple recognized adapters are available, an explicit
+port configuration is required.
 
-A replacement adapter may have a different persistent
-device path.
+The adapter is resolved again during each connection attempt.
 
-Use the --port argument to specify an alternative device.
+The hardware diagnostic tools use the same selection logic:
 
-    python -m src.main \
-        --source obd \
-        --display terminal \
-        --port /dev/serial/by-id/YOUR-ADAPTER
+    python -m tests.test_adapter
+    python -m tests.test_vehicle
+    python -m tests.test_polling
 
-Persistent serial device paths are preferred over
-/dev/ttyUSB0 because device numbering may change.
+Each diagnostic tool also accepts the `--port` argument.
 
-Physical vehicle communication requires the adapter to be
-connected to a powered vehicle diagnostic interface.
+Physical ECU communication requires the adapter to be
+connected to the vehicle with the ignition switched on.
+
 
 ## 15. Run Automated Regression Tests
 
@@ -579,4 +619,3 @@ Production deployment will include:
 - Log rotation
 - Production display configuration
 - Physical vehicle validation
-
