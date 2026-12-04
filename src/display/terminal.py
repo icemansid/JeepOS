@@ -5,105 +5,173 @@ from rich.progress_bar import ProgressBar
 from rich.table import Table
 from rich.text import Text
 
+from src.obd.health import ConnectionState
+from src.obd.sensors import SENSORS
 from src.obd.telemetry import VehicleTelemetry
 
 
 class TerminalDashboard:
-    """Renders vehicle telemetry as a terminal dashboard."""
+    """Connection-aware vehicle telemetry dashboard."""
+
+    INSTRUMENTS = [
+        ("engine_rpm", "Engine Speed", "RPM", 6000, 0),
+        ("vehicle_speed_mph", "Vehicle Speed", "MPH", 100, 1),
+        ("coolant_temp_f", "Coolant Temperature", "°F", 260, 1),
+        ("intake_temp_f", "Intake Temperature", "°F", 150, 1),
+        ("throttle_position_pct", "Throttle Position", "%", 100, 1),
+        ("engine_load_pct", "Engine Load", "%", 100, 1),
+        ("battery_voltage", "Battery Voltage", "V", 16, 2),
+        ("manifold_pressure_kpa", "Manifold Pressure", "kPa", 110, 1),
+        ("ignition_timing_deg", "Ignition Timing", "°", 60, 1),
+    ]
+
+    STATUS_COLORS = {
+        "fresh": "green",
+        "stale": "yellow",
+        "unavailable": "red",
+        "unsupported": "dim",
+    }
+
+    CONNECTION_COLORS = {
+        "connected": "green",
+        "connecting": "cyan",
+        "degraded": "yellow",
+        "reconnecting": "yellow",
+        "disconnected": "red",
+    }
 
     @staticmethod
     def format_value(value, unit="", decimals=1):
         if value is None:
             return "--"
+
         return f"{value:,.{decimals}f} {unit}".strip()
 
     def render(
         self,
         telemetry: VehicleTelemetry,
         source: str = "UNKNOWN",
+        connection_state: ConnectionState = ConnectionState.CONNECTED,
+        statistics: dict | None = None,
     ) -> Panel:
+
+        statistics = statistics or {}
 
         table = Table(expand=True, show_header=True)
 
-        table.add_column("Instrument", style="cyan", ratio=2)
-        table.add_column("Reading", justify="right", ratio=1)
+        table.add_column("Instrument", style="cyan", ratio=3)
+        table.add_column("Reading", justify="right", ratio=2)
         table.add_column("Indicator", ratio=3)
+        table.add_column("Age", justify="right")
+        table.add_column("Status")
 
-        def add_reading(label, value, unit, maximum, decimals=1):
-            reading = self.format_value(value, unit, decimals)
+        for name, label, unit, maximum, decimals in self.INSTRUMENTS:
+
+            sensor = telemetry.sensors.get(name)
+
+            if sensor is not None:
+                value = sensor.value
+                age = sensor.age_seconds()
+
+                status = sensor.status(
+                    SENSORS[name].stale_after
+                ).value
+
+            else:
+                value = getattr(telemetry, name)
+                age = telemetry.age_seconds() if value is not None else None
+
+                if value is None:
+                    status = "unavailable"
+                elif telemetry.is_stale():
+                    status = "stale"
+                else:
+                    status = "fresh"
+
+            if (
+                connection_state not in (
+                    ConnectionState.CONNECTED,
+                    ConnectionState.DEGRADED,
+                )
+                and status == "fresh"
+            ):
+                status = "stale"
+
+            color = self.STATUS_COLORS.get(status, "white")
+
+            reading = Text(
+                self.format_value(value, unit, decimals),
+                style=color,
+            )
 
             if value is None:
                 indicator = Text("NO DATA", style="dim")
+
+            elif status != "fresh":
+                indicator = Text(status.upper(), style=color)
+
+            elif name == "ignition_timing_deg":
+                indicator = Text(
+                    "BTDC" if value > 0 else
+                    "ATDC" if value < 0 else "TDC",
+                    style=color,
+                )
+
             else:
                 indicator = ProgressBar(
                     total=maximum,
                     completed=max(0, min(value, maximum)),
-                    complete_style="green",
+                    complete_style=color,
                 )
 
-            table.add_row(label, reading, indicator)
+            table.add_row(
+                label,
+                reading,
+                indicator,
+                f"{age:.2f}s" if age is not None else "--",
+                Text(status.upper(), style=color),
+            )
 
-        add_reading(
-            "Engine Speed",
-            telemetry.engine_rpm,
-            "RPM", 6000, 0,
+        state = connection_state.value
+        connection_color = self.CONNECTION_COLORS.get(state, "white")
+
+        header = Text.from_markup(
+            f"Source: {source} | "
+            f"[{connection_color}]{state.upper()}[/{connection_color}]"
         )
 
-        add_reading(
-            "Vehicle Speed",
-            telemetry.vehicle_speed_mph,
-            "MPH", 100,
-        )
+        stats = statistics.get("telemetry", statistics)
 
-        add_reading(
-            "Coolant Temperature",
-            telemetry.coolant_temp_f,
-            "°F", 260,
-        )
+        total = stats.get("total_requests", 0)
+        failed = stats.get("failed_requests", 0)
+        rate = stats.get("success_rate")
 
-        add_reading(
-            "Intake Temperature",
-            telemetry.intake_temp_f,
-            "°F", 150,
-        )
+        if total and rate is not None:
+            footer = Text(
+                f"Requests: {total:,} | "
+                f"Success: {rate:.1f}% | "
+                f"Failed: {failed:,}"
+            )
 
-        add_reading(
-            "Throttle Position",
-            telemetry.throttle_position_pct,
-            "%", 100,
-        )
+        elif source == "SIMULATOR":
+            footer = Text("Direct simulated telemetry")
 
-        add_reading(
-            "Engine Load",
-            telemetry.engine_load_pct,
-            "%", 100,
-        )
+        else:
+            footer = Text("Waiting for sensor data...")
 
-        add_reading(
-            "Battery Voltage",
-            telemetry.battery_voltage,
-            "V", 16, 2,
-        )
-
-        status = (
-            "[red]STALE DATA[/red]"
-            if telemetry.is_stale()
-            else "[green]DATA ACTIVE[/green]"
-        )
-
-        footer = Text.from_markup(
-            f"Source: {source} | {status} | "
-            f"Data age: {telemetry.age_seconds():.2f}s"
-        )
+        if "connection_attempts" in statistics:
+            footer.append(
+                f" | Connections: "
+                f"{statistics['successful_connections']}"
+                f"/{statistics['connection_attempts']}"
+            )
 
         return Panel(
             Group(
                 Align.center(
-                    Text(
-                        "2004 Jeep Wrangler",
-                        style="bold white",
-                    )
+                    Text("2004 Jeep Wrangler", style="bold white")
                 ),
+                Align.center(header),
                 Text(""),
                 table,
                 Text(""),
@@ -111,5 +179,5 @@ class TerminalDashboard:
             ),
             title="[bold green]JeepOS[/bold green]",
             subtitle="Ctrl+C to exit",
-            border_style="green",
+            border_style=connection_color,
         )
