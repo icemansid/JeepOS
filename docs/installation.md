@@ -1,0 +1,582 @@
+# JeepOS Installation Guide
+
+## 1. Overview
+
+This document describes the installation and configuration
+of JeepOS on a Raspberry Pi.
+
+JeepOS is designed to operate without a graphical desktop
+environment. Native graphical output is provided through
+Pygame, SDL2, and the Linux KMSDRM graphics subsystem.
+
+## 2. Verified Installation Environment
+
+| Component | Configuration |
+|-----------|---------------|
+| Hardware | Raspberry Pi 3 |
+| Operating system | Raspberry Pi OS Lite |
+| Distribution | Debian 13.8 Trixie |
+| Architecture | ARM64 |
+| Kernel | 6.18.65+rpt-rpi-v8 |
+| Python | 3.13.5 |
+| Pygame | 2.6.1 |
+| SDL2 | 2.32.4 |
+| Systemd | 257 |
+| Hostname | JeepOS |
+| Application user | pi |
+| Project directory | /home/pi/jeep-display |
+
+Other hardware and software versions may work but have not
+been formally validated.
+
+## 3. Hardware Requirements
+
+### Required Hardware
+
+- Raspberry Pi 3
+- MicroSD card
+- Suitable Raspberry Pi power supply
+- USB OBD-II adapter
+- Compatible video display
+
+### Verified OBD-II Adapter
+
+- Manufacturer: Vgate
+- Model: vLinker FS USB
+- USB interface: FTDI
+- Serial baud rate: 115200
+
+### Optional Development Hardware
+
+- HDMI monitor
+- USB keyboard
+- JetKVM
+- Ethernet connection
+- Wireless network adapter
+
+### Production Hardware
+
+The intended production installation uses the Raspberry Pi
+native composite video output.
+
+Composite video configuration and automotive power management
+will be documented after physical validation.
+
+## 4. Operating System Installation
+
+Use Raspberry Pi Imager to install the 64-bit Raspberry Pi
+OS Lite operating system.
+
+Configure the following during installation:
+
+- Hostname: JeepOS
+- Username: pi
+- A secure, unique password
+- SSH access
+- Network connectivity
+- Appropriate time zone
+- Appropriate keyboard layout
+
+A graphical desktop environment is not required.
+
+After installation, connect to the Raspberry Pi using SSH.
+
+    ssh pi@JeepOS.local
+
+If hostname resolution is unavailable, use the Raspberry Pi
+IP address instead.
+
+## 5. Operating System Updates
+
+Update the package database and installed packages.
+
+    sudo apt update
+    sudo apt full-upgrade -y
+
+Restart the Raspberry Pi.
+
+    sudo reboot
+
+Reconnect using SSH after the restart.
+
+Verify the operating system and architecture.
+
+    cat /etc/os-release
+    uname -a
+    uname -m
+
+The expected architecture is aarch64.
+
+## 6. Install System Dependencies
+
+Install Git, Python, virtual environment support, compiler
+tools, and graphics development libraries.
+
+    sudo apt install -y --no-install-recommends \
+        git \
+        python3 \
+        python3-pip \
+        python3-venv \
+        python3-dev \
+        build-essential \
+        pkg-config \
+        libsdl2-dev \
+        libsdl2-image-dev \
+        libsdl2-mixer-dev \
+        libsdl2-ttf-dev \
+        libfreetype6-dev \
+        libportmidi-dev \
+        libjpeg-dev \
+        libpng-dev
+
+These packages provide the build environment required to
+compile Pygame against the system SDL2 libraries.
+
+## 7. Configure User Permissions
+
+The application user requires access to serial devices,
+graphics devices, and input devices.
+
+Add the application user to the required groups.
+
+    sudo usermod -aG dialout,video,render,input pi
+
+Restart the Raspberry Pi to apply group membership changes.
+
+    sudo reboot
+
+Verify the current user permissions.
+
+    id
+
+The following groups should be present:
+
+| Group | Purpose |
+|-------|---------|
+| dialout | USB serial and OBD-II adapter access |
+| video | Graphics device access |
+| render | Graphics rendering device access |
+| input | Keyboard and input device access |
+
+JeepOS should run as an unprivileged user rather than root.
+
+## 8. Obtain the JeepOS Source Code
+
+Place a complete copy of the JeepOS project in:
+
+    /home/pi/jeep-display
+
+The project may be transferred from an existing development
+system or cloned from a Git repository when one is available.
+
+A public Git repository has not yet been established.
+
+Verify the project files.
+
+    cd ~/jeep-display
+    git status
+    ls -la
+
+The project should contain:
+
+- README.md
+- requirements.txt
+- src/
+- tests/
+- docs/
+
+## 9. Create the Python Virtual Environment
+
+From the project directory:
+
+    python3 -m venv .venv
+
+Activate the virtual environment.
+
+    source .venv/bin/activate
+
+Verify that the virtual environment is active.
+
+    which python
+    python --version
+
+The Python executable should be located under:
+
+    /home/pi/jeep-display/.venv/bin/
+
+Update the Python package installation tools.
+
+    python -m pip install --upgrade pip setuptools wheel
+
+Do not install JeepOS Python dependencies globally.
+
+## 10. Install Python Dependencies
+
+Install the dependencies defined in requirements.txt.
+
+    python -m pip install -r requirements.txt
+
+Verify the installed packages.
+
+    python -m pip list
+    python -m pip check
+
+The standard Pygame package installed during this step may
+not provide native KMSDRM support.
+
+The following section addresses this requirement.
+
+## 11. Build Pygame with Native SDL2 Support
+
+### Background
+
+The standard precompiled Pygame wheel tested during JeepOS
+development included its own SDL2 library.
+
+That SDL2 library did not provide KMSDRM support.
+
+Although headless graphics rendering worked, native graphics
+output could not be initialized using the required driver.
+
+The system-provided SDL2 library includes KMSDRM support.
+
+Building Pygame from source against the system SDL2 library
+resolved this issue.
+
+### Build the Pygame Wheel
+
+Create a temporary build output directory.
+
+    mkdir -p /tmp/jeepos-wheels
+
+Compile Pygame from source.
+
+    python -m pip wheel \
+        --no-binary=pygame \
+        --no-cache-dir \
+        --no-deps \
+        --wheel-dir=/tmp/jeepos-wheels \
+        pygame==2.6.1
+
+Compilation may take several minutes on a Raspberry Pi 3.
+
+Verify that the wheel was created.
+
+    ls -lh /tmp/jeepos-wheels/
+
+### Install the Compiled Wheel
+
+Replace the previously installed Pygame package.
+
+    python -m pip install \
+        --force-reinstall \
+        --no-deps \
+        /tmp/jeepos-wheels/pygame-2.6.1-*.whl
+
+Verify the installed version.
+
+    python - <<'PY'
+    import pygame
+
+    print("Pygame:", pygame.version.ver)
+    print("SDL:", pygame.get_sdl_version())
+    PY
+
+The verified development environment reports:
+
+    Pygame: 2.6.1
+    SDL: (2, 32, 4)
+
+Future operating system updates may provide newer SDL2
+versions.
+
+The presence of KMSDRM support is more important than
+matching the SDL2 version exactly.
+
+## 12. Verify SDL2 Video Drivers
+
+Inspect the SDL2 library loaded by Pygame.
+
+    python - <<'PY'
+    import ctypes
+    import pygame.base
+
+    sdl = ctypes.CDLL(pygame.base.__file__)
+
+    sdl.SDL_GetNumVideoDrivers.restype = ctypes.c_int
+
+    sdl.SDL_GetVideoDriver.argtypes = [ctypes.c_int]
+    sdl.SDL_GetVideoDriver.restype = ctypes.c_char_p
+
+    drivers = [
+        sdl.SDL_GetVideoDriver(i).decode()
+        for i in range(sdl.SDL_GetNumVideoDrivers())
+    ]
+
+    print("Available SDL2 video drivers:")
+
+    for driver in drivers:
+        print(" -", driver)
+
+    supported = any(
+        driver.lower() == "kmsdrm"
+        for driver in drivers
+    )
+
+    print("KMSDRM supported:", supported)
+
+    if not supported:
+        raise SystemExit(1)
+    PY
+
+The expected result is:
+
+    KMSDRM supported: True
+
+If KMSDRM is unavailable, verify that Pygame was compiled
+against the system SDL2 library rather than installed from
+a precompiled wheel.
+
+## 13. Verify Linux Graphics Devices
+
+Inspect the available Direct Rendering Manager devices.
+
+    ls -l /dev/dri/
+
+The verified Raspberry Pi 3 environment contains:
+
+    /dev/dri/card0
+    /dev/dri/renderD128
+
+Inspect available display connectors.
+
+    ls /sys/class/drm/
+
+Inspect HDMI display modes when the HDMI connector is
+available.
+
+    cat /sys/class/drm/card0-HDMI-A-1/modes
+
+The graphics device numbering and connector names may
+differ between systems.
+
+The presence of a framebuffer device under /dev/fb is
+not required for the JeepOS KMSDRM graphics engine.
+
+## 14. Verify OBD-II Adapter Access
+
+Connect the USB OBD-II adapter.
+
+Inspect available USB devices.
+
+    lsusb
+
+Inspect persistent serial device paths.
+
+    ls -l /dev/serial/by-id/
+
+The verified development adapter uses:
+
+    /dev/serial/by-id/usb-www.vgatemall.com_vLinker_FS_YOUR-SERIAL-if00-port0
+
+The serial number is specific to the development adapter.
+
+A replacement adapter may have a different persistent
+device path.
+
+Use the --port argument to specify an alternative device.
+
+    python -m src.main \
+        --source obd \
+        --display terminal \
+        --port /dev/serial/by-id/YOUR-ADAPTER
+
+Persistent serial device paths are preferred over
+/dev/ttyUSB0 because device numbering may change.
+
+Physical vehicle communication requires the adapter to be
+connected to a powered vehicle diagnostic interface.
+
+## 15. Run Automated Regression Tests
+
+Run the complete hardware-independent test suite.
+
+    python -m unittest discover -s tests/unit -q
+
+At the time this installation guide was created, the
+development test suite contained 358 passing tests.
+
+The test count will increase as development continues.
+
+Communication warnings may appear during tests that
+intentionally simulate vehicle connection failures.
+
+The final result should report OK.
+
+## 16. Verify Headless Graphics
+
+Headless graphics testing does not require a physical
+monitor or OBD-II adapter.
+
+Run the graphics engine test.
+
+    python -m tests.test_display_engine \
+        --driver dummy \
+        --width 640 \
+        --height 480 \
+        --duration 5
+
+Run the integrated dashboard test.
+
+    python -m tests.test_dashboard \
+        --driver dummy \
+        --width 640 \
+        --height 480 \
+        --duration 10
+
+Both tests should complete successfully.
+
+## 17. Verify Native Graphics Output
+
+Connect a compatible HDMI display or JetKVM.
+
+Run the native graphics engine test.
+
+    python -m tests.test_display_engine \
+        --width 1024 \
+        --height 768 \
+        --duration 30
+
+The verified development configuration uses:
+
+| Setting | Value |
+|---------|-------|
+| SDL video driver | KMSDRM |
+| Logical canvas | 640x480 |
+| HDMI output | 1024x768 |
+| Target frame rate | 30 FPS |
+
+During development, 1024x768 provided stable JetKVM output.
+
+The tested 640x480 HDMI mode produced intermittent JetKVM
+output, while 1280x720 did not produce a usable image.
+
+These observations apply to the tested HDMI and JetKVM
+configuration and do not establish limitations of the
+JeepOS rendering engine.
+
+## 18. Verify the Complete Application
+
+### Simulator
+
+    python -m src.main \
+        --source simulator \
+        --display graphics \
+        --show-fps
+
+### Mock Vehicle
+
+    python -m src.main \
+        --source mock \
+        --display graphics \
+        --show-fps
+
+### Simulated Engine-Off Mode
+
+    python -m src.main \
+        --source simulator \
+        --display graphics \
+        --engine-off
+
+### Terminal Dashboard
+
+    python -m src.main \
+        --source simulator \
+        --display terminal
+
+Verify the following:
+
+- All nine telemetry instruments display values.
+- Analog gauges animate smoothly.
+- Digital measurement units remain stationary.
+- The graphical display remains responsive.
+- The T key toggles day and night themes.
+- The F key toggles the frame rate indicator.
+- ESC exits the graphical application.
+- Ctrl+C terminates the application cleanly.
+
+## 19. Verify Connection Recovery
+
+With the physical OBD-II adapter disconnected, run:
+
+    python -m src.main \
+        --source obd \
+        --display graphics \
+        --show-fps
+
+The application should remain operational while attempting
+to establish vehicle communication.
+
+The dashboard should indicate that the vehicle connection
+is being established or recovered.
+
+Unavailable telemetry should not be displayed as valid
+zero measurements.
+
+Review the application log.
+
+    tail -n 50 jeepos.log
+
+Connection attempts should occur approximately every five
+seconds with the default configuration.
+
+## 20. Installation Acceptance Checklist
+
+- [ ] Raspberry Pi OS Lite installed
+- [ ] ARM64 architecture verified
+- [ ] SSH access configured
+- [ ] System packages installed
+- [ ] Application user permissions configured
+- [ ] JeepOS source code available
+- [ ] Python virtual environment created
+- [ ] Python dependencies installed
+- [ ] Pygame compiled against system SDL2
+- [ ] KMSDRM support verified
+- [ ] Graphics devices accessible
+- [ ] OBD-II adapter detected
+- [ ] Automated regression tests passed
+- [ ] Headless graphics verified
+- [ ] Native HDMI graphics verified
+- [ ] Simulator dashboard verified
+- [ ] Mock vehicle dashboard verified
+- [ ] Day and night themes verified
+- [ ] Connection recovery verified
+- [ ] Clean application shutdown verified
+
+## 21. Known Limitations
+
+- Native composite video output has not yet been validated.
+- Integrated graphical operation in the physical vehicle
+  has not yet been validated.
+- Automatic startup and service recovery are not yet
+  configured.
+- Production log rotation is not yet configured.
+- Automotive power management remains under development.
+- Installation on a second clean Raspberry Pi has not yet
+  been performed.
+
+## 22. Next Steps
+
+After completing the installation, proceed with production
+deployment configuration.
+
+Production deployment will include:
+
+- Systemd service configuration
+- Automatic application startup
+- Graceful application shutdown
+- Automatic application restart
+- Log rotation
+- Production display configuration
+- Physical vehicle validation
+

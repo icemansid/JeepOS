@@ -223,8 +223,8 @@ vehicle telemetry arrives at a lower frequency.
 JeepOS uses a Python virtual environment and system-provided
 SDL2 graphics libraries.
 
-Detailed installation and deployment documentation will be
-provided separately.
+See the [Installation Guide](docs/installation.md) for
+system dependencies, Python setup, and graphics configuration.
 
 ### Important Graphics Dependency
 
@@ -446,7 +446,7 @@ and software configuration.
 
 ### In Progress
 
-- [ ] Installation documentation
+- [x] Installation documentation
 - [ ] Automated dependency installation
 - [ ] Deployment configuration
 
@@ -478,6 +478,7 @@ validated before relying on them during vehicle operation.
 ## Additional Documentation
 
 - [Vehicle hardware and communication findings](docs/vehicle.md)
+- [Installation guide](docs/installation.md)
 
 ## License
 
