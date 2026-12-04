@@ -1,0 +1,485 @@
+# JeepOS
+
+A custom embedded vehicle telemetry and digital instrumentation
+system designed for a 2004 Jeep Wrangler.
+
+JeepOS uses a Raspberry Pi to collect real-time vehicle telemetry
+through the OBD-II diagnostic interface and present it through a
+custom graphical dashboard.
+
+The application is designed to operate independently without a
+desktop environment, internet connection, or external cloud services.
+
+## Project Objectives
+
+- Provide real-time vehicle instrumentation.
+- Operate on low-power embedded hardware.
+- Support native composite video output.
+- Maintain reliable communication with the vehicle ECU.
+- Automatically recover from communication interruptions.
+- Provide readable daytime and nighttime dashboards.
+- Support hardware-independent development and testing.
+- Maintain a modular and extensible software architecture.
+- Operate using read-only vehicle diagnostic requests.
+
+## Current Capabilities
+
+### Vehicle Communication
+
+- USB OBD-II adapter support.
+- SAE J1850 VPW protocol support.
+- Automatic vehicle connection establishment.
+- Background sensor polling.
+- Configurable sensor polling intervals.
+- Individual sensor freshness tracking.
+- Communication health monitoring.
+- Automatic connection recovery.
+- Communication statistics and diagnostics.
+- Thread-safe telemetry caching.
+
+### Graphical Dashboard
+
+- Native SDL2 KMSDRM rendering.
+- No desktop environment required.
+- Resolution-independent 640x480 logical canvas.
+- Proportional display scaling.
+- Automatic letterboxing and pillarboxing.
+- Smooth animated analog gauges.
+- Digital instrumentation with fixed unit positioning.
+- Day and night display themes.
+- Sensor warning and critical indicators.
+- Stale, unavailable, and unsupported sensor indicators.
+- Real-time connection status.
+- Optional frame rate indicator.
+- Target rendering rate of 30 frames per second.
+
+### Terminal Dashboard
+
+- Live terminal-based vehicle instrumentation.
+- Individual sensor status and age.
+- Communication statistics.
+- Connection health indicators.
+- Remote diagnostics through SSH.
+
+## Supported Telemetry
+
+| Measurement | Unit | Polling Interval |
+|-------------|------|------------------|
+| Engine speed | RPM | 500 ms |
+| Vehicle speed | MPH | 500 ms |
+| Throttle position | % | 1 second |
+| Battery voltage | V | 1 second |
+| Engine load | % | 2 seconds |
+| Manifold absolute pressure | kPa | 2 seconds |
+| Ignition timing | Degrees | 2 seconds |
+| Coolant temperature | F | 5 seconds |
+| Intake air temperature | F | 5 seconds |
+
+Polling intervals represent configured scheduling targets.
+Actual update rates depend on vehicle communication latency
+and ECU responsiveness.
+
+Battery voltage is obtained from the OBD-II adapter and is
+not included in ECU communication health calculations.
+
+## Hardware
+
+### Development Platform
+
+- Raspberry Pi 3
+- ARM64 architecture
+- Raspberry Pi OS Lite
+- USB OBD-II interface
+- HDMI development display
+- JetKVM for remote graphical development
+- SSH for remote administration
+
+### Vehicle
+
+- 2004 Jeep Wrangler
+- SAE J1850 VPW
+- OBD-II protocol ID 2
+- Vehicle communication rate of 10.4 kbps
+
+### OBD-II Adapter
+
+- Vgate vLinker FS USB
+- FTDI USB serial interface
+- Serial communication rate of 115200 baud
+
+### Production Display
+
+The intended production display uses the Raspberry Pi native
+composite video output.
+
+Composite video compatibility and final display configuration
+are pending physical hardware validation.
+
+## Verified Software Environment
+
+| Component | Version |
+|-----------|---------|
+| Operating system | Debian 13.8 Trixie |
+| Architecture | ARM64 |
+| Linux kernel | 6.18.65+rpt-rpi-v8 |
+| Python | 3.13.5 |
+| Pygame | 2.6.1 |
+| SDL2 | 2.32.4 |
+| python-obd | 0.7.3 |
+| PySerial | 3.5 |
+| Rich | 15.0.0 |
+| Systemd | 257 |
+
+These versions represent the verified development environment
+and are not necessarily minimum supported versions.
+
+## Software Architecture
+
+JeepOS separates vehicle communication, telemetry processing,
+and graphical presentation into independent components.
+
+    Vehicle ECU
+        |
+        v
+    USB OBD-II Adapter
+        |
+        v
+    Vehicle Data Source
+        |
+        +-- Connection Supervisor
+        |
+        +-- Communication Health Monitor
+        |
+        v
+    Background Sensor Poller
+        |
+        v
+    Thread-Safe Telemetry Cache
+        |
+        v
+    JeepOS Application
+        |
+        +-- Terminal Dashboard
+        |
+        +-- Graphical Dashboard
+                |
+                +-- Analog Gauges
+                +-- Digital Instruments
+                +-- Theme Management
+                +-- Font Management
+                |
+                v
+            Graphics Engine
+                |
+                v
+            Vehicle Display
+
+Vehicle communication and graphical rendering operate
+independently, allowing smooth display updates even when
+vehicle telemetry arrives at a lower frequency.
+
+## Project Structure
+
+    jeep-display/
+    |
+    |-- README.md
+    |-- requirements.txt
+    |
+    |-- docs/
+    |   `-- vehicle.md
+    |
+    |-- src/
+    |   |-- main.py
+    |   |
+    |   |-- obd/
+    |   |   |-- telemetry.py
+    |   |   |-- source.py
+    |   |   |-- sensors.py
+    |   |   |-- cache.py
+    |   |   |-- poller.py
+    |   |   |-- vehicle.py
+    |   |   |-- health.py
+    |   |   |-- supervisor.py
+    |   |   |-- simulator.py
+    |   |   |-- mock_reader.py
+    |   |   `-- mock_vehicle.py
+    |   |
+    |   `-- display/
+    |       |-- graphics.py
+    |       |-- dashboard.py
+    |       |-- gauge.py
+    |       |-- instrument.py
+    |       |-- fonts.py
+    |       |-- theme.py
+    |       `-- terminal.py
+    |
+    `-- tests/
+        |-- Hardware and interactive tests
+        `-- unit/
+            `-- Automated unit tests
+
+## Installation
+
+JeepOS uses a Python virtual environment and system-provided
+SDL2 graphics libraries.
+
+Detailed installation and deployment documentation will be
+provided separately.
+
+### Important Graphics Dependency
+
+The standard precompiled Pygame wheel may not include
+KMSDRM support.
+
+The verified JeepOS environment uses Pygame compiled against
+the system-installed SDL2 libraries.
+
+Installing requirements.txt alone may therefore be insufficient
+for native graphical output.
+
+## Running JeepOS
+
+Activate the project virtual environment:
+
+    cd ~/jeep-display
+    source .venv/bin/activate
+
+Display available command-line options:
+
+    python -m src.main --help
+
+### Data Sources
+
+JeepOS supports three interchangeable data sources.
+
+| Source | Description |
+|--------|-------------|
+| simulator | Lightweight synthetic vehicle telemetry |
+| mock | Simulated background polling and communication failures |
+| obd | Physical vehicle communication through an OBD-II adapter |
+
+The simulator and mock sources allow development without
+connecting to a vehicle.
+
+### Simulated Graphical Dashboard
+
+    python -m src.main --source simulator --display graphics
+
+### Mock Graphical Dashboard
+
+    python -m src.main --source mock --display graphics
+
+### Physical Vehicle Dashboard
+
+    python -m src.main --source obd --display graphics
+
+### Terminal Dashboard
+
+    python -m src.main --source obd --display terminal
+
+### Simulated Engine-Off Mode
+
+    python -m src.main --source simulator --display graphics --engine-off
+
+### Daytime Theme
+
+    python -m src.main --source simulator --display graphics --theme day
+
+### Nighttime Theme
+
+    python -m src.main --source simulator --display graphics --theme night
+
+### Display Performance Information
+
+    python -m src.main --source simulator --display graphics --show-fps
+
+### Custom Display Resolution
+
+    python -m src.main --source simulator --display graphics --width 1024 --height 768
+
+### Headless Graphics Development
+
+    python -m src.main --source simulator --display graphics --driver dummy --width 640 --height 480
+
+Headless mode renders without a physical display.
+Use Ctrl+C to terminate the application.
+
+## Keyboard Controls
+
+| Key | Action |
+|-----|--------|
+| T | Toggle day and night themes |
+| F | Toggle frame rate indicator |
+| ESC | Exit graphical dashboard |
+| Ctrl+C | Stop application |
+
+## Default Configuration
+
+| Setting | Default |
+|---------|---------|
+| Data source | simulator |
+| Display type | terminal |
+| Graphical theme | night |
+| Logical canvas | 640x480 |
+| Output resolution | 1024x768 |
+| Target frame rate | 30 FPS |
+| SDL video driver | kmsdrm |
+| Telemetry snapshot interval | 250 ms |
+| OBD-II baud rate | 115200 |
+| OBD-II protocol | 2 |
+| OBD-II timeout | 2 seconds |
+| Reconnection interval | 5 seconds |
+| Mock failure probability | 5% |
+
+## Connection States
+
+| State | Description |
+|-------|-------------|
+| Disconnected | Vehicle communication is not active |
+| Connecting | Establishing vehicle communication |
+| Connected | Normal vehicle communication |
+| Degraded | Communication failures or delayed ECU responses |
+| Reconnecting | Attempting to restore vehicle communication |
+
+The graphical dashboard remains operational during
+communication interruptions.
+
+Unavailable sensor values are not represented as valid zero
+readings.
+
+## Logging
+
+Application events are recorded in:
+
+    jeepos.log
+
+The log includes:
+
+- Application startup and shutdown.
+- Graphics initialization.
+- Vehicle connection attempts.
+- Communication failures.
+- Connection state transitions.
+- Theme changes.
+- Application exceptions.
+
+Enable additional diagnostic logging:
+
+    python -m src.main --source obd --display graphics --debug
+
+View recent application events:
+
+    tail -n 50 jeepos.log
+
+Monitor application events continuously:
+
+    tail -f jeepos.log
+
+## Testing
+
+Run the complete automated regression suite:
+
+    python -m unittest discover -s tests/unit -v
+
+Run the regression suite with reduced output:
+
+    python -m unittest discover -s tests/unit -q
+
+Automated tests cover:
+
+- Telemetry data models.
+- Sensor caching and polling.
+- Vehicle communication.
+- Connection health and recovery.
+- Simulated vehicle behavior.
+- Graphics initialization and cleanup.
+- Display scaling.
+- Font caching.
+- Theme management.
+- Analog gauges.
+- Digital instruments.
+- Dashboard integration.
+- Application lifecycle.
+- Graphical event handling.
+- Command-line argument validation.
+
+Interactive hardware tests are maintained separately from
+the automated unit test suite.
+
+## Performance
+
+The Raspberry Pi 3 development platform has demonstrated:
+
+- Approximately 30 FPS native graphical rendering.
+- Independent telemetry polling and display rendering.
+- Stable 1024x768 HDMI output through JetKVM.
+- Successful headless rendering at 640x480.
+- Optimized caching of fonts and gauge graphics.
+
+Physical vehicle communication testing demonstrated 89
+successful requests out of 90 diagnostic requests.
+
+Performance results are specific to the tested hardware
+and software configuration.
+
+## Development Status
+
+### Completed
+
+- [x] OBD-II hardware validation
+- [x] Vehicle telemetry data model
+- [x] Background sensor polling
+- [x] Thread-safe telemetry cache
+- [x] Automatic vehicle connection recovery
+- [x] Terminal dashboard
+- [x] Native graphics engine
+- [x] Day and night themes
+- [x] Cached font management
+- [x] Analog gauges
+- [x] Digital instruments
+- [x] Integrated graphical dashboard
+- [x] Graphics performance optimization
+- [x] Main application integration
+- [x] Centralized application logging
+- [x] Complete simulated telemetry
+- [x] Automated application and graphical loop testing
+
+### In Progress
+
+- [ ] Installation documentation
+- [ ] Automated dependency installation
+- [ ] Deployment configuration
+
+### Planned
+
+- [ ] Automatic startup through systemd
+- [ ] Graceful service shutdown
+- [ ] Automatic application restart
+- [ ] Log rotation
+- [ ] Integrated physical vehicle testing
+- [ ] Composite video validation
+- [ ] Final vehicle installation
+- [ ] Home Assistant integration
+
+## Safety and Limitations
+
+JeepOS is an experimental supplemental instrumentation system.
+
+It is not intended to replace factory vehicle instrumentation,
+warning indicators, or safety systems.
+
+Vehicle communication is intended to remain read-only.
+The application does not modify ECU configuration or clear
+diagnostic trouble codes.
+
+Displayed measurements and warning thresholds must be
+validated before relying on them during vehicle operation.
+
+## Additional Documentation
+
+- [Vehicle hardware and communication findings](docs/vehicle.md)
+
+## License
+
+A software license has not yet been selected.
+
