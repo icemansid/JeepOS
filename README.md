@@ -480,11 +480,7 @@ validated before relying on them during vehicle operation.
 - [Vehicle hardware and communication findings](docs/vehicle.md)
 - [Installation guide](docs/installation.md)
 
-## License
-
-A software license has not yet been selected.
-
-### OBD-II Adapter Selection
+## OBD-II Adapter Selection
 
 JeepOS selects the serial adapter in the following order:
 
@@ -534,3 +530,11 @@ The hardware diagnostic tools use the same selection logic:
     python -m tests.test_polling
 
 Each diagnostic tool also accepts the `--port` argument.
+
+## License
+
+JeepOS is distributed under the MIT License.
+
+Copyright (c) 2026 icemansid.
+
+See the [LICENSE](LICENSE) file for details.
