@@ -92,16 +92,24 @@ class DigitalInstrument:
         rect,
         fonts,
         theme=DEFAULT_THEME,
+        compact=False,
     ):
         self.config = config
         self.rect = pygame.Rect(rect)
+        self.compact = compact
         self.fonts = fonts
         self.theme = theme
 
         if self.rect.width < 100:
             raise ValueError("Instrument is too narrow")
 
-        if self.rect.height < 60:
+        minimum_height = (
+            40 if self.compact
+            and not self.config.show_bar
+            else 60
+        )
+
+        if self.rect.height < minimum_height:
             raise ValueError("Instrument is too short")
 
         self.value = None
@@ -234,7 +242,7 @@ class DigitalInstrument:
 
         rect = self.rect
         theme = self.theme
-        padding = 10
+        padding = 8 if self.compact else 10
 
         pygame.draw.rect(
             target,
@@ -254,8 +262,10 @@ class DigitalInstrument:
         self.fonts.draw(
             target,
             self.config.label,
-            (rect.x + padding, rect.y + 7),
-            TYPOGRAPHY.instrument_label,
+            (rect.x + padding,
+             rect.y + (4 if self.compact else 7)),
+            16 if self.compact
+            else TYPOGRAPHY.instrument_label,
             theme.muted,
         )
 
@@ -271,8 +281,14 @@ class DigitalInstrument:
             else indicator
         )
 
-        value_size = TYPOGRAPHY.instrument_value
-        unit_size = TYPOGRAPHY.instrument_label
+        value_size = (
+            28 if self.compact
+            else TYPOGRAPHY.instrument_value
+        )
+        unit_size = (
+            16 if self.compact
+            else TYPOGRAPHY.instrument_label
+        )
 
         available_width = rect.width - padding * 2
 
@@ -307,7 +323,7 @@ class DigitalInstrument:
             for v in possible_values
         ]
 
-        samples.append("--")
+        samples.extend(["--", "OVR"])
 
         value_space = available_width - unit_width - 8
 
@@ -347,7 +363,9 @@ class DigitalInstrument:
             value_color = theme.warning
 
         value_right = rect.x + padding + value_width
-        baseline = rect.y + 23 + self.fonts.get_font(
+        baseline = rect.y + (
+            17 if self.compact else 23
+        ) + self.fonts.get_font(
             value_size,
             bold=True,
         ).get_height()
@@ -381,7 +399,7 @@ class DigitalInstrument:
                     rect.right - padding,
                     rect.bottom - 10,
                 ),
-                14,
+                12 if self.compact else 14,
                 indicator,
                 align="bottomright",
                 bold=True,

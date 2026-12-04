@@ -87,6 +87,7 @@ class AnalogGauge:
         radius,
         fonts,
         theme=DEFAULT_THEME,
+        compact=False,
     ):
         if radius < 60:
             raise ValueError("Gauge radius is too small")
@@ -94,6 +95,9 @@ class AnalogGauge:
         self.config = config
         self.center = center
         self.radius = radius
+        self.compact = compact
+        self._scale_cache = None
+        self._scale_cache_key = None
         self.fonts = fonts
         self.theme = theme
 
@@ -246,7 +250,7 @@ class AnalogGauge:
             width,
         )
 
-    def _draw_scale(self, target):
+    def _draw_static_scale(self, target):
         config = self.config
         radius = self.radius
 
@@ -258,16 +262,6 @@ class AnalogGauge:
             self.theme.track,
             7,
         )
-
-        if self.value is not None:
-            self._draw_arc(
-                target,
-                config.start_angle,
-                self.value_to_angle(self.display_value),
-                radius,
-                self.indicator_color(),
-                7,
-            )
 
         total_ticks = (
             config.major_intervals
@@ -328,6 +322,69 @@ class AnalogGauge:
                     align="center",
                 )
 
+    def _draw_scale(self, target):
+        """Reuse static gauge artwork between frames."""
+
+        cache_key = (
+            self.theme,
+            self.config,
+            self.center,
+            self.radius,
+            target.get_size(),
+        )
+
+        if (
+            self._scale_cache is None
+            or self._scale_cache_key != cache_key
+        ):
+            # Render the static artwork once.
+            static_surface = pygame.Surface(
+                target.get_size(),
+                pygame.SRCALPHA,
+            )
+
+            self._draw_static_scale(static_surface)
+
+            # Retain only the region containing the gauge.
+            padding = 6
+            extent = self.radius + padding
+
+            bounds = pygame.Rect(
+                self.center[0] - extent,
+                self.center[1] - extent,
+                extent * 2,
+                extent * 2,
+            )
+
+            bounds = bounds.clip(
+                static_surface.get_rect()
+            )
+
+            self._scale_cache = (
+                static_surface.subsurface(bounds).copy()
+            )
+
+            self._scale_cache_position = bounds.topleft
+            self._scale_cache_key = cache_key
+
+        target.blit(
+            self._scale_cache,
+            self._scale_cache_position,
+        )
+
+        config = self.config
+        radius = self.radius
+
+        if self.value is not None:
+            self._draw_arc(
+                target,
+                config.start_angle,
+                self.value_to_angle(self.display_value),
+                radius,
+                self.indicator_color(),
+                7,
+            )
+
     def _draw_needle(self, target):
         if self.value is None:
             return
@@ -355,6 +412,10 @@ class AnalogGauge:
 
     def _draw_readout(self, target):
         x, y = self.center
+
+        if self.compact:
+            self._draw_compact_readout(target)
+            return
 
         color = (
             self.theme.text
@@ -395,6 +456,41 @@ class AnalogGauge:
             (x, y + self.radius + 35),
             TYPOGRAPHY.instrument_label,
             self.theme.muted,
+            align="center",
+        )
+
+    def _draw_compact_readout(self, target):
+        x, y = self.center
+
+        color = (
+            self.theme.text
+            if self.status == SensorStatus.FRESH
+            else self.indicator_color()
+        )
+
+        self.fonts.draw(
+            target,
+            self.formatted_value(),
+            (x, y + round(self.radius * 0.94)),
+            min(44, round(self.radius * 0.46)),
+            color,
+            align="center",
+            bold=True,
+        )
+
+        label = self.config.unit
+
+        if self.status != SensorStatus.FRESH:
+            label += " | " + self.status.value.upper()
+
+        self.fonts.draw(
+            target,
+            label,
+            (x, y + self.radius + 16),
+            18,
+            self.theme.muted
+            if self.status == SensorStatus.FRESH
+            else self.indicator_color(),
             align="center",
         )
 
