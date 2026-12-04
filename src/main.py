@@ -61,6 +61,10 @@ def main():
     source = args.source.upper()
 
     try:
+        if not vehicle.connect():
+            console.print("[red]Unable to connect to data source.[/red]")
+            return 1
+
         with Live(
             dashboard.render(vehicle.read(), source=source),
             console=console,
@@ -83,6 +87,12 @@ def main():
     except KeyboardInterrupt:
         console.print("[yellow]JeepOS stopped.[/yellow]")
 
+    finally:
+        vehicle.disconnect()
+        console.print("[green]Data source disconnected.[/green]")
+
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

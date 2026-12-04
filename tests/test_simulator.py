@@ -5,6 +5,7 @@ from src.obd.simulator import SimulatedVehicle
 
 def main():
     vehicle = SimulatedVehicle(engine_running=True)
+    vehicle.connect()
 
     print("=== JEEP SIMULATOR TEST ===")
     print("Press Ctrl+C to stop.\n")
@@ -26,6 +27,8 @@ def main():
 
     except KeyboardInterrupt:
         print("\nSimulator stopped.")
+    finally:
+        vehicle.disconnect()
 
 
 if __name__ == "__main__":

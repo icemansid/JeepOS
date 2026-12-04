@@ -3,21 +3,32 @@ import time
 from datetime import datetime, timezone
 
 from src.obd.telemetry import VehicleTelemetry
+from src.obd.source import VehicleDataSource
 
 
-class SimulatedVehicle:
-    """
-    Generates simulated Jeep telemetry for display development.
-
-    This is test data only; it does not communicate with the vehicle.
-    """
+class SimulatedVehicle(VehicleDataSource):
+    """Generates simulated Jeep telemetry."""
 
     def __init__(self, engine_running: bool = True):
         self.engine_running = engine_running
         self.start_time = time.monotonic()
+        self._connected = False
+
+    def connect(self) -> bool:
+        self.start_time = time.monotonic()
+        self._connected = True
+        return True
+
+    def disconnect(self) -> None:
+        self._connected = False
+
+    def is_connected(self) -> bool:
+        return self._connected
 
     def read(self) -> VehicleTelemetry:
-        """Generate and return a simulated telemetry snapshot."""
+
+        if not self._connected:
+            return VehicleTelemetry.empty()
 
         elapsed = time.monotonic() - self.start_time
 
@@ -33,25 +44,14 @@ class SimulatedVehicle:
                 battery_voltage=12.5,
             )
 
-        # Simulated throttle movement.
         throttle = 10 + (8 * math.sin(elapsed / 5))
-
-        # Simulated engine RPM.
-        rpm = 750 + (throttle * 75) + (100 * math.sin(elapsed / 3))
-
-        # Simulated vehicle speed.
+        rpm = 750 + (throttle * 75) + (
+            100 * math.sin(elapsed / 3)
+        )
         speed = max(0, (rpm - 750) / 90)
-
-        # Gradual engine warm-up.
         coolant = min(195, 70 + (elapsed * 0.5))
-
-        # Intake temperature fluctuations.
         intake = 75 + (3 * math.sin(elapsed / 8))
-
-        # Simulated engine load.
         load = min(100, max(10, throttle * 2 + 8))
-
-        # Typical charging voltage.
         voltage = 14.2 + (0.1 * math.sin(elapsed / 10))
 
         return VehicleTelemetry(
