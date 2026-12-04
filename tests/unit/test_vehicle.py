@@ -222,5 +222,55 @@ class TestOBDVehicle(unittest.TestCase):
         self.assertFalse(sensor.supported)
 
 
+    def test_ecu_health_success(self):
+        self.set_response(1056, "rpm")
+        self.vehicle._read_sensor("engine_rpm")
+
+        stats = self.vehicle.health.statistics()
+
+        self.assertEqual(
+            stats["successful_requests"], 1
+        )
+
+    def test_ecu_health_failure(self):
+        response = MagicMock()
+        response.is_null.return_value = True
+        self.connection.query.return_value = response
+
+        self.vehicle._read_sensor("engine_rpm")
+
+        self.assertEqual(
+            self.vehicle.health.statistics()[
+                "failed_requests"
+            ],
+            1,
+        )
+
+    def test_voltage_excluded_from_ecu_health(self):
+        self.set_response(14.4, "volt")
+        self.vehicle._read_sensor("battery_voltage")
+
+        stats = self.vehicle.health.statistics()
+
+        self.assertEqual(stats["successful_requests"], 0)
+        self.assertEqual(stats["failed_requests"], 0)
+
+    def test_ecu_health_exception(self):
+        self.connection.query.side_effect = (
+            RuntimeError("Simulated serial failure")
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.vehicle._read_sensor("engine_rpm")
+
+        self.assertEqual(
+            self.vehicle.health.statistics()[
+                "failed_requests"
+            ],
+            1,
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()

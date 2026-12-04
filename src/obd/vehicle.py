@@ -4,6 +4,7 @@ from typing import Optional
 import obd
 
 from src.obd.cache import TelemetryCache
+from src.obd.health import ConnectionHealth
 from src.obd.poller import SensorPoller
 from src.obd.sensors import SENSORS
 from src.obd.source import VehicleDataSource
@@ -49,6 +50,7 @@ class OBDVehicle(VehicleDataSource):
         self._connection = None
 
         self.cache = TelemetryCache()
+        self.health = ConnectionHealth()
 
         self.poller = SensorPoller(
             self.cache,
@@ -67,6 +69,7 @@ class OBDVehicle(VehicleDataSource):
         self.disconnect()
 
         self.cache.reset()
+        self.health.reset()
 
         try:
             self._connection = obd.OBD(
@@ -145,25 +148,48 @@ class OBDVehicle(VehicleDataSource):
         self,
         name: str,
     ) -> Optional[float]:
-        """Request and convert an individual sensor."""
+        """Request, convert and monitor an individual sensor."""
 
-        if not self.is_connected():
-            return None
+        from math import isfinite
 
-        config = SENSORS[name]
+        ecu_request = name != "battery_voltage"
 
-        command = obd.commands[config.command]
+        try:
+            if not self.is_connected():
+                if ecu_request:
+                    self.health.record_failure()
+                return None
 
-        response = self._connection.query(command)
+            config = SENSORS[name]
+            command = obd.commands[config.command]
 
-        if response.is_null():
-            return None
+            response = self._connection.query(command)
 
-        converted = response.value.to(
-            self.UNITS[name]
-        )
+            if response.is_null():
+                if ecu_request:
+                    self.health.record_failure()
+                return None
 
-        return float(converted.magnitude)
+            converted = response.value.to(
+                self.UNITS[name]
+            )
+
+            value = float(converted.magnitude)
+
+            if not isfinite(value):
+                if ecu_request:
+                    self.health.record_failure()
+                return None
+
+            if ecu_request:
+                self.health.record_success()
+
+            return value
+
+        except Exception:
+            if ecu_request:
+                self.health.record_failure()
+            raise
 
     def read(self) -> VehicleTelemetry:
         """Return the latest cached telemetry snapshot."""
