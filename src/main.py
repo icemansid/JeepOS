@@ -1,3 +1,5 @@
+"""JeepOS main application."""
+
 import argparse
 import logging
 import time
@@ -28,9 +30,49 @@ def parse_arguments():
 
     parser.add_argument(
         "--display",
-        choices=["terminal"],
+        choices=["terminal", "graphics"],
         default="terminal",
         help="Dashboard display type",
+    )
+
+    parser.add_argument(
+        "--theme",
+        choices=["day", "night"],
+        default="night",
+        help="Graphical dashboard theme",
+    )
+
+    parser.add_argument(
+        "--width",
+        type=int,
+        default=1024,
+        help="Graphical output width",
+    )
+
+    parser.add_argument(
+        "--height",
+        type=int,
+        default=768,
+        help="Graphical output height",
+    )
+
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=30,
+        help="Target graphics frame rate",
+    )
+
+    parser.add_argument(
+        "--driver",
+        default="kmsdrm",
+        help="SDL video driver",
+    )
+
+    parser.add_argument(
+        "--show-fps",
+        action="store_true",
+        help="Show graphics frame rate",
     )
 
     parser.add_argument(
@@ -43,7 +85,7 @@ def parse_arguments():
         "--interval",
         type=float,
         default=0.25,
-        help="Dashboard refresh interval in seconds",
+        help="Telemetry snapshot interval in seconds",
     )
 
     parser.add_argument(
@@ -112,6 +154,18 @@ def parse_arguments():
     if args.source == "obd" and args.engine_off:
         parser.error("--engine-off is only for simulated sources")
 
+    if not 1 <= args.width <= 4096:
+        parser.error("--width must be between 1 and 4096")
+
+    if not 1 <= args.height <= 4096:
+        parser.error("--height must be between 1 and 4096")
+
+    if not 1 <= args.fps <= 120:
+        parser.error("--fps must be between 1 and 120")
+
+    if not args.driver.strip():
+        parser.error("--driver cannot be empty")
+
     return args
 
 
@@ -140,17 +194,24 @@ def create_vehicle(args):
     )
 
 
-def render_dashboard(dashboard, vehicle, source):
-    telemetry = vehicle.read()
+def get_connection_state(vehicle):
+    """Return a consistent connection state for any source."""
 
     if hasattr(vehicle, "state"):
-        state = vehicle.state()
-    else:
-        state = (
-            ConnectionState.CONNECTED
-            if vehicle.is_connected()
-            else ConnectionState.DISCONNECTED
-        )
+        return ConnectionState(vehicle.state())
+
+    return (
+        ConnectionState.CONNECTED
+        if vehicle.is_connected()
+        else ConnectionState.DISCONNECTED
+    )
+
+
+def render_dashboard(dashboard, vehicle, source):
+    """Render the existing terminal dashboard."""
+
+    telemetry = vehicle.read()
+    state = get_connection_state(vehicle)
 
     statistics = (
         vehicle.statistics()
@@ -166,6 +227,133 @@ def render_dashboard(dashboard, vehicle, source):
     )
 
 
+def run_terminal(vehicle, args, console):
+    """Run the terminal display loop."""
+
+    dashboard = TerminalDashboard()
+    source = args.source.upper()
+
+    with Live(
+        render_dashboard(dashboard, vehicle, source),
+        console=console,
+        refresh_per_second=10,
+        screen=True,
+    ) as live:
+
+        while True:
+            live.update(
+                render_dashboard(
+                    dashboard,
+                    vehicle,
+                    source,
+                )
+            )
+
+            time.sleep(args.interval)
+
+
+def run_graphics(vehicle, args):
+    """Run the graphical display loop."""
+
+    from src.display.graphics import GraphicsDisplay
+    from src.display.dashboard import GraphicalDashboard
+    from src.display.theme import DAY, NIGHT, get_theme
+
+    import pygame
+
+    source = args.source.upper()
+    show_fps = args.show_fps
+
+    with GraphicsDisplay(
+        width=args.width,
+        height=args.height,
+        fps=args.fps,
+        driver=args.driver,
+    ) as display:
+
+        dashboard = GraphicalDashboard(
+            theme=get_theme(args.theme)
+        )
+
+        logging.info(
+            "Graphics initialized: %s",
+            display.information(),
+        )
+
+        logging.info(
+            "Graphical theme: %s",
+            dashboard.theme.name,
+        )
+
+        telemetry = None
+        next_snapshot = 0.0
+        dt = 1 / args.fps
+        running = True
+
+        while running:
+
+            for event in pygame.event.get():
+
+                if event.type == pygame.QUIT:
+                    running = False
+
+                elif event.type == pygame.KEYDOWN:
+
+                    if event.key == pygame.K_ESCAPE:
+                        running = False
+
+                    elif event.key == pygame.K_t:
+                        dashboard.set_theme(
+                            DAY
+                            if dashboard.theme == NIGHT
+                            else NIGHT
+                        )
+
+                        logging.info(
+                            "Theme changed to %s",
+                            dashboard.theme.name,
+                        )
+
+                    elif event.key == pygame.K_f:
+                        show_fps = not show_fps
+
+            if not running:
+                break
+
+            now = time.monotonic()
+
+            if telemetry is None or now >= next_snapshot:
+                telemetry = vehicle.read()
+
+                next_snapshot = (
+                    time.monotonic() + args.interval
+                )
+
+            state = get_connection_state(vehicle)
+
+            dashboard.update(
+                telemetry,
+                dt,
+                source=source,
+                connection_state=state,
+            )
+
+            dashboard.draw(
+                display.canvas,
+                fps=(
+                    display.get_fps()
+                    if show_fps
+                    else None
+                ),
+            )
+
+            display.present()
+
+            dt = display.tick()
+
+        logging.info("Graphical display loop stopped")
+
+
 def main():
     args = parse_arguments()
     console = Console()
@@ -176,52 +364,77 @@ def main():
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    vehicle = create_vehicle(args)
-    dashboard = TerminalDashboard()
-    source = args.source.upper()
+    # Route python-obd messages through JeepOS logging.
+    obd_logger = logging.getLogger("obd")
 
+    for handler in list(obd_logger.handlers):
+        obd_logger.removeHandler(handler)
+
+    obd_logger.setLevel(logging.NOTSET)
+    obd_logger.propagate = True
+
+
+    vehicle = None
     exit_code = 0
 
+    logging.info(
+        "JeepOS starting: source=%s display=%s",
+        args.source,
+        args.display,
+    )
+
     try:
+        vehicle = create_vehicle(args)
+
         if not vehicle.connect():
-            console.print("[red]Unable to start data source.[/red]")
-            return 1
+            console.print(
+                "[red]Unable to start data source.[/red]"
+            )
 
-        with Live(
-            render_dashboard(dashboard, vehicle, source),
-            console=console,
-            refresh_per_second=10,
-            screen=True,
-        ) as live:
+            exit_code = 1
 
-            while True:
-                live.update(
-                    render_dashboard(
-                        dashboard,
-                        vehicle,
-                        source,
-                    )
-                )
+        elif args.display == "graphics":
+            run_graphics(vehicle, args)
 
-                time.sleep(args.interval)
+        else:
+            run_terminal(vehicle, args, console)
 
     except KeyboardInterrupt:
         console.print("[yellow]JeepOS stopped.[/yellow]")
 
     except Exception:
         logging.exception("JeepOS application error")
-        console.print("[red]Application error. See jeepos.log.[/red]")
+
+        console.print(
+            "[red]Application error. See jeepos.log.[/red]"
+        )
+
         exit_code = 1
 
     finally:
-        try:
-            vehicle.disconnect()
-            console.print("[green]Data source disconnected.[/green]")
+        if vehicle is not None:
+            try:
+                vehicle.disconnect()
 
-        except Exception:
-            logging.exception("Data source shutdown failed")
-            console.print("[red]Data source shutdown failed.[/red]")
-            exit_code = 1
+                console.print(
+                    "[green]Data source disconnected.[/green]"
+                )
+
+            except Exception:
+                logging.exception(
+                    "Data source shutdown failed"
+                )
+
+                console.print(
+                    "[red]Data source shutdown failed.[/red]"
+                )
+
+                exit_code = 1
+
+        logging.info(
+            "JeepOS stopped with exit code %s",
+            exit_code,
+        )
 
     return exit_code
 
