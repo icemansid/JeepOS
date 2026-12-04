@@ -1,5 +1,10 @@
 # JeepOS
 
+[![JeepOS Tests](https://github.com/icemansid/JeepOS/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/icemansid/JeepOS/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.13-blue)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi-A22846)](https://www.raspberrypi.com/)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
 A custom embedded vehicle telemetry and digital instrumentation
 system designed for a 2004 Jeep Wrangler.
 
