@@ -5,3 +5,4 @@ __pycache__/
 *.log
 .DS_Store
 graphics-test.png
+graphics-benchmark.png
