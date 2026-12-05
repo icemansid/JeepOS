@@ -184,6 +184,11 @@ class GraphicalDashboard:
                 ConnectionState.CONNECTED,
                 ConnectionState.DEGRADED,
             )
+            and not (
+                name == "battery_voltage"
+                and self.connection_state
+                == ConnectionState.ADAPTER_ONLY
+            )
         ):
             status = SensorStatus.STALE
 
@@ -230,6 +235,9 @@ class GraphicalDashboard:
             ConnectionState.CONNECTING:
                 self.theme.muted,
 
+            ConnectionState.ADAPTER_ONLY:
+                self.theme.muted,
+
             ConnectionState.DEGRADED:
                 self.theme.warning,
 
@@ -252,7 +260,11 @@ class GraphicalDashboard:
             bold=True,
         )
 
-        status = self.connection_state.value.upper()
+        status = (
+            self.connection_state.value
+            .upper()
+            .replace("_", " ")
+        )
 
         self.fonts.draw(
             target,

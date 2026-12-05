@@ -262,6 +262,35 @@ See the [OBD-II Diagnostic Inventory](obd-inventory.md)
 for the complete investigation, measurements,
 response time benchmarks, and recommendations.
 
+## Phase 13B Communication Improvements
+
+The communication architecture has been enhanced
+to distinguish adapter connectivity from verified
+ECU communication.
+
+The application supports adapter-only voltage
+polling, automatic ECU recovery, verified sensor
+capability discovery, and cumulative communication
+statistics across supervised reconnections.
+
+Offline historical response replay demonstrated
+a 98.99% decoding rate across 4257 ECU telemetry
+responses.
+
+All 84 mixed BUS ERROR responses containing usable
+diagnostic data decoded identically to their
+data-only equivalents.
+
+The underlying cause of the periodic communication
+errors remains unconfirmed.
+
+The modified application has passed automated
+regression testing but requires additional physical
+vehicle validation.
+
+See the [Communication Reliability and Recovery Report](communication-recovery.md)
+for detailed results.
+
 ## Unsupported Commands
 
 - FUEL_LEVEL

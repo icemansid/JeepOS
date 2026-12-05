@@ -115,6 +115,24 @@ class TelemetryCache:
                 for name, sensor in self._sensors.items()
             }
 
+    def reset_for_recovery(
+        self,
+        preserve_battery: bool = True,
+    ) -> None:
+        """Invalidate readings while preserving statistics."""
+
+        with self._lock:
+            for name, sensor in self._sensors.items():
+                if (
+                    preserve_battery
+                    and name == "battery_voltage"
+                ):
+                    continue
+
+                sensor.value = None
+                sensor.timestamp = None
+                sensor.consecutive_failures = 0
+
     def statistics(self) -> dict:
         """Return aggregate communication statistics."""
 

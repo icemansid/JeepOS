@@ -301,6 +301,41 @@ class TestGraphicalDashboard(unittest.TestCase):
             SensorStatus.FRESH,
         )
 
+    def test_adapter_only_sensor_status(self):
+        self.update_dashboard(
+            state=ConnectionState.ADAPTER_ONLY
+        )
+
+        self.assertEqual(
+            self.dashboard.instruments[
+                "battery_voltage"
+            ].status,
+            SensorStatus.FRESH,
+        )
+
+        self.assertEqual(
+            self.dashboard.gauges[
+                "engine_rpm"
+            ].status,
+            SensorStatus.STALE,
+        )
+
+    def test_adapter_only_unavailable_voltage(self):
+        self.telemetry.sensors[
+            "battery_voltage"
+        ] = SensorReading()
+
+        self.update_dashboard(
+            state=ConnectionState.ADAPTER_ONLY
+        )
+
+        self.assertEqual(
+            self.dashboard.instruments[
+                "battery_voltage"
+            ].status,
+            SensorStatus.UNAVAILABLE,
+        )
+
     def test_connection_recovery(self):
         self.update_dashboard(
             state=ConnectionState.RECONNECTING
@@ -321,6 +356,7 @@ class TestGraphicalDashboard(unittest.TestCase):
         expected = {
             ConnectionState.CONNECTED: NIGHT.success,
             ConnectionState.CONNECTING: NIGHT.muted,
+            ConnectionState.ADAPTER_ONLY: NIGHT.muted,
             ConnectionState.DEGRADED: NIGHT.warning,
             ConnectionState.RECONNECTING: NIGHT.warning,
             ConnectionState.DISCONNECTED: NIGHT.danger,

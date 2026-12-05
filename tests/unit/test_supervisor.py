@@ -12,8 +12,10 @@ class TestConnectionSupervisor(unittest.TestCase):
     def setUp(self):
         self.vehicle = MagicMock()
 
-        self.vehicle.connect.return_value = True
+        self.vehicle.connect_adapter.return_value = True
         self.vehicle.is_connected.return_value = True
+        self.vehicle.is_adapter_connected.return_value = True
+        self.vehicle.enter_adapter_only_mode.return_value = False
         self.vehicle.poller.is_running.return_value = True
 
         self.vehicle.health.state.return_value = (
@@ -77,13 +79,13 @@ class TestConnectionSupervisor(unittest.TestCase):
         )
 
     def test_initial_connection_failure(self):
-        self.vehicle.connect.return_value = False
+        self.vehicle.connect_adapter.return_value = False
 
         self.supervisor.connect()
 
         self.assertTrue(
             self.wait_until(
-                lambda: self.vehicle.connect.call_count >= 2
+                lambda: self.vehicle.connect_adapter.call_count >= 2
             )
         )
 
@@ -92,7 +94,7 @@ class TestConnectionSupervisor(unittest.TestCase):
         )
 
     def test_connection_retry(self):
-        self.vehicle.connect.side_effect = [
+        self.vehicle.connect_adapter.side_effect = [
             False,
             False,
             True,
@@ -107,7 +109,7 @@ class TestConnectionSupervisor(unittest.TestCase):
         )
 
         self.assertEqual(
-            self.vehicle.connect.call_count,
+            self.vehicle.connect_adapter.call_count,
             3,
         )
 
@@ -155,7 +157,7 @@ class TestConnectionSupervisor(unittest.TestCase):
         )
 
         self.assertEqual(
-            self.vehicle.connect.call_count,
+            self.vehicle.connect_adapter.call_count,
             1,
         )
 
@@ -185,7 +187,7 @@ class TestConnectionSupervisor(unittest.TestCase):
         self.assertTrue(
             self.wait_until(
                 lambda: (
-                    self.vehicle.connect.call_count >= 2
+                    self.vehicle.connect_adapter.call_count >= 2
                     and self.supervisor.is_connected()
                 )
             )

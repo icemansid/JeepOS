@@ -8,6 +8,7 @@ class ConnectionState(StrEnum):
     DISCONNECTED = "disconnected"
     CONNECTING = "connecting"
     CONNECTED = "connected"
+    ADAPTER_ONLY = "adapter_only"
     DEGRADED = "degraded"
     RECONNECTING = "reconnecting"
 
@@ -39,6 +40,14 @@ class ConnectionHealth:
             self._consecutive_failures = 0
             self._successful_requests = 0
             self._failed_requests = 0
+
+    def reset_for_recovery(self) -> None:
+        """Restart ECU health monitoring without clearing totals."""
+
+        with self._lock:
+            self._started_at = time.monotonic()
+            self._last_success = None
+            self._consecutive_failures = 0
 
     def record_success(self) -> None:
         with self._lock:

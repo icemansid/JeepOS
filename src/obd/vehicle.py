@@ -5,6 +5,13 @@ import obd
 
 from src.obd.adapter import AdapterDiscoveryError, resolve_port
 from src.obd.cache import TelemetryCache
+from src.obd.capabilities import (
+    discover_sensor_capabilities,
+)
+from src.obd.connectivity import (
+    adapter_connected,
+    verify_ecu,
+)
 from src.obd.health import ConnectionHealth
 from src.obd.poller import SensorPoller
 from src.obd.sensors import SENSORS
@@ -46,6 +53,8 @@ class OBDVehicle(VehicleDataSource):
         self.timeout = timeout
 
         self._connection = None
+        self._ecu_verified = False
+        self._serial_cleanup_error = None
 
         self.cache = TelemetryCache()
         self.health = ConnectionHealth()
@@ -56,18 +65,47 @@ class OBDVehicle(VehicleDataSource):
         )
 
     def connect(self) -> bool:
-        """Connect to the vehicle and start polling."""
+        """Establish a verified ECU connection."""
+
+        return self._initialize_connection()
+
+    def connect_adapter(self) -> bool:
+        """Connect with or without verified ECU communication."""
+
+        return self._initialize_connection(
+            allow_adapter_only=True,
+            recovering=True,
+        )
+
+    def _initialize_connection(
+        self,
+        allow_adapter_only: bool = False,
+        recovering: bool = False,
+    ) -> bool:
+        """Initialize the serial connection and polling."""
+
+        if self._serial_cleanup_error is not None:
+            raise RuntimeError(
+                "Previous serial cleanup failed"
+            ) from self._serial_cleanup_error
 
         if self.is_connected():
             return True
 
         if self.poller.is_running():
-            return False
+            return (
+                allow_adapter_only
+                and self.is_adapter_connected()
+            )
 
         self.disconnect()
 
-        self.cache.reset()
-        self.health.reset()
+        if recovering:
+            self.cache.reset_for_recovery()
+            self.health.reset_for_recovery()
+        else:
+            self.cache.reset()
+            self.health.reset()
 
         try:
             selected_port = resolve_port(self.port)
@@ -82,32 +120,85 @@ class OBDVehicle(VehicleDataSource):
                 timeout=self.timeout,
             )
 
-            if not self._connection.is_connected():
+            if not adapter_connected(self._connection):
                 logger.warning(
-                    "Unable to establish vehicle communication"
+                    "Unable to establish adapter communication"
                 )
 
                 self.disconnect()
                 return False
+
+            bitmap = verify_ecu(self._connection)
+
+            if bitmap is None:
+                logger.warning(
+                    "Adapter connected, but ECU communication "
+                    "could not be verified"
+                )
+
+                if (
+                    allow_adapter_only
+                    and self.is_adapter_connected()
+                ):
+                    self.cache.set_supported(
+                        "battery_voltage",
+                        True,
+                    )
+
+                    self.poller.set_enabled_sensors(
+                        {"battery_voltage"}
+                    )
+
+                    if recovering:
+                        self.health.reset_for_recovery()
+                    else:
+                        self.health.reset()
+
+                    self.poller.start()
+
+                    logger.info(
+                        "Adapter-only polling started"
+                    )
+
+                    return True
+
+                self.disconnect()
+                return False
+
+            logger.debug(
+                "Verified ECU PID bitmap: %s",
+                bitmap,
+            )
 
             logger.info(
                 "Connected using %s",
                 self._connection.protocol_name(),
             )
 
-            for name, config in SENSORS.items():
-                command = obd.commands[config.command]
+            capabilities = discover_sensor_capabilities(
+                self._connection,
+                bitmap,
+            )
 
-                supported = self._connection.supports(
-                    command
-                )
-
+            for name, supported in capabilities.items():
                 self.cache.set_supported(
                     name,
                     supported,
                 )
 
-            self.health.reset()
+            logger.info(
+                "Verified sensor capabilities: %d/%d supported",
+                sum(capabilities.values()),
+                len(capabilities),
+            )
+
+            if recovering:
+                self.health.reset_for_recovery()
+            else:
+                self.health.reset()
+
+            self._ecu_verified = True
+            self.poller.enable_all_sensors()
             self.poller.start()
 
             return True
@@ -123,7 +214,81 @@ class OBDVehicle(VehicleDataSource):
 
             self.disconnect()
 
+            if self._serial_cleanup_error is not None:
+                raise
+
             return False
+
+    def recover_ecu(self) -> bool:
+        """Reinitialize serial communication and verify the ECU.
+
+        Called exclusively by the connection lifecycle owner.
+        Return True only when ECU communication is verified.
+        Retain adapter-only polling when recovery is unsuccessful
+        but the adapter remains available.
+        """
+
+        logger.info("Attempting ECU communication recovery")
+
+        # Disconnect joins the polling worker before closing
+        # the serial connection. Never bypass that protection.
+        self.disconnect()
+
+        initialized = self._initialize_connection(
+            allow_adapter_only=True,
+            recovering=True,
+        )
+
+        recovered = initialized and self.is_connected()
+
+        if recovered:
+            logger.info("ECU communication recovered")
+        elif initialized:
+            logger.debug("ECU remains unavailable")
+
+        return recovered
+
+    def enter_adapter_only_mode(self) -> bool:
+        """Suspend ECU polling while retaining adapter access.
+
+        Called exclusively by the connection lifecycle owner.
+        """
+
+        if not self.poller.stop(
+            timeout=max(5.0, self.timeout + 2.0)
+        ):
+            raise RuntimeError(
+                "Polling worker did not stop; "
+                "adapter transition aborted"
+            )
+
+        self._ecu_verified = False
+
+        self.cache.reset_for_recovery()
+        self.health.reset_for_recovery()
+
+        if not self.is_adapter_connected():
+            self.disconnect()
+            return False
+
+        self.cache.set_supported(
+            "battery_voltage",
+            True,
+        )
+
+        self.poller.set_enabled_sensors(
+            {"battery_voltage"}
+        )
+
+        try:
+            self.poller.start()
+        except Exception:
+            self.disconnect()
+            raise
+
+        logger.info("Transitioned to adapter-only polling")
+
+        return True
 
     def disconnect(self) -> None:
         """Stop polling and close the serial connection."""
@@ -136,18 +301,44 @@ class OBDVehicle(VehicleDataSource):
                 "serial connection remains open"
             )
 
+        self._ecu_verified = False
+
         if self._connection is not None:
             try:
                 self._connection.close()
 
+            except Exception as error:
+                self._serial_cleanup_error = error
+                raise
+
             finally:
                 self._connection = None
 
+    def invalidate_transport_readings(self) -> None:
+        """Invalidate all readings after transport loss."""
+
+        if self.poller.is_running():
+            raise RuntimeError(
+                "Cannot invalidate an active polling session"
+            )
+
+        self.cache.reset_for_recovery(
+            preserve_battery=False
+        )
+
+        self.health.reset_for_recovery()
+
+    def is_adapter_connected(self) -> bool:
+        """Return whether the OBD-II adapter is connected."""
+
+        return adapter_connected(self._connection)
+
     def is_connected(self) -> bool:
-        """Return the library-reported connection status."""
+        """Return the verified ECU connection status."""
 
         return (
-            self._connection is not None
+            self._ecu_verified
+            and self._connection is not None
             and self._connection.is_connected()
         )
 
@@ -162,9 +353,18 @@ class OBDVehicle(VehicleDataSource):
         ecu_request = name != "battery_voltage"
 
         try:
-            if not self.is_connected():
+            connected = (
+                self.is_connected()
+                if ecu_request
+                else self.is_adapter_connected()
+            )
+
+            if not connected:
                 if ecu_request:
                     self.health.record_failure()
+                return None
+
+            if not self.cache.get_sensor(name).supported:
                 return None
 
             config = SENSORS[name]

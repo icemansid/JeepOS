@@ -1,5 +1,6 @@
 import logging
 from math import isfinite
+from time import monotonic
 
 from threading import Event, Lock, Thread
 
@@ -46,6 +47,11 @@ class ConnectionSupervisor(VehicleDataSource):
         self._connection_attempts = 0
         self._successful_connections = 0
         self._connection_losses = 0
+        self._adapter_connection_attempts = 0
+        self._successful_adapter_connections = 0
+        self._adapter_connection_losses = 0
+        self._ecu_recovery_attempts = 0
+        self._successful_ecu_recoveries = 0
 
     def _set_state(self, state: ConnectionState) -> None:
         with self._state_lock:
@@ -134,6 +140,16 @@ class ConnectionSupervisor(VehicleDataSource):
                     self._successful_connections,
                 "connection_losses":
                     self._connection_losses,
+                "adapter_connection_attempts":
+                    self._adapter_connection_attempts,
+                "successful_adapter_connections":
+                    self._successful_adapter_connections,
+                "adapter_connection_losses":
+                    self._adapter_connection_losses,
+                "ecu_recovery_attempts":
+                    self._ecu_recovery_attempts,
+                "successful_ecu_recoveries":
+                    self._successful_ecu_recoveries,
             }
 
         stats["telemetry"] = self.vehicle.statistics()
@@ -141,56 +157,91 @@ class ConnectionSupervisor(VehicleDataSource):
 
         return stats
 
+    def _record_attempt(self, recovery=False):
+        with self._state_lock:
+            self._connection_attempts += 1
+            self._adapter_connection_attempts += 1
+
+            if recovery:
+                self._ecu_recovery_attempts += 1
+
+    def _record_connection(self, ecu_verified, recovery=False):
+        with self._state_lock:
+            self._successful_adapter_connections += 1
+
+            if ecu_verified:
+                self._successful_connections += 1
+
+                if recovery:
+                    self._successful_ecu_recoveries += 1
+
+    def _record_loss(self, ecu=False, adapter=False):
+        with self._state_lock:
+            if ecu:
+                self._connection_losses += 1
+
+            if adapter:
+                self._adapter_connection_losses += 1
+
+    def _release_transport(self):
+        """Release serial ownership before invalidating data."""
+
+        self.vehicle.disconnect()
+        self.vehicle.invalidate_transport_readings()
+
     def _run(self) -> None:
-        """Maintain the vehicle connection until stopped."""
+        """Maintain independent adapter and ECU connectivity."""
 
         try:
             while not self._stop_event.is_set():
 
-                self._set_state(ConnectionState.CONNECTING)
+                self._set_state(
+                    ConnectionState.CONNECTING
+                )
 
-                with self._state_lock:
-                    self._connection_attempts += 1
+                self._record_attempt()
 
-                try:
-                    connected = self.vehicle.connect()
-
-                except Exception:
-                    logger.exception(
-                        "Vehicle connection attempt failed"
-                    )
-                    connected = False
-
-                if connected:
-                    with self._state_lock:
-                        self._successful_connections += 1
-
-                    self._monitor_connection()
+                initialized = self.vehicle.connect_adapter()
 
                 if self._stop_event.is_set():
                     break
 
-                self._set_state(ConnectionState.RECONNECTING)
+                if initialized:
+                    ecu_active = self.vehicle.is_connected()
 
-                # Never open a new serial connection until
-                # the previous polling worker has stopped.
-                self.vehicle.disconnect()
+                    self._record_connection(ecu_active)
+
+                    self._monitor_connection(
+                        ecu_active
+                    )
+
+                if self._stop_event.is_set():
+                    break
+
+                self._set_state(
+                    ConnectionState.RECONNECTING
+                )
+
+                self._release_transport()
 
                 self._stop_event.wait(
                     self.reconnect_interval
                 )
 
-        except Exception:
+        except Exception as error:
+            self._cleanup_error = error
+
             logger.exception(
                 "Connection supervisor stopped unexpectedly"
             )
 
         finally:
             try:
-                self.vehicle.disconnect()
+                self._release_transport()
 
             except Exception as error:
-                self._cleanup_error = error
+                if self._cleanup_error is None:
+                    self._cleanup_error = error
 
                 logger.exception(
                     "Vehicle cleanup failed"
@@ -201,34 +252,120 @@ class ConnectionSupervisor(VehicleDataSource):
                     ConnectionState.DISCONNECTED
                 )
 
-    def _monitor_connection(self) -> None:
-        """Monitor ECU health while physically connected."""
+    def _monitor_connection(self, ecu_active) -> None:
+        """Monitor the adapter and recover ECU communication."""
+
+        next_retry = (
+            monotonic() + self.reconnect_interval
+        )
 
         while not self._stop_event.is_set():
 
-            health_state = self.vehicle.health.state()
-
-            connection_lost = (
-                not self.vehicle.is_connected()
-                or not self.vehicle.poller.is_running()
-                or health_state == ConnectionState.DISCONNECTED
+            adapter_active = (
+                self.vehicle.is_adapter_connected()
             )
 
-            if connection_lost:
-                with self._state_lock:
-                    self._connection_losses += 1
-
-                logger.warning(
-                    "Vehicle communication lost"
+            if (
+                not adapter_active
+                or not self.vehicle.poller.is_running()
+            ):
+                self._record_loss(
+                    ecu=ecu_active,
+                    adapter=not adapter_active,
                 )
 
-                self._set_state(
-                    ConnectionState.RECONNECTING
+                logger.warning(
+                    "Adapter or polling worker unavailable"
                 )
 
                 return
 
-            self._set_state(health_state)
+            if ecu_active:
+                health_state = self.vehicle.health.state()
+
+                if (
+                    not self.vehicle.is_connected()
+                    or health_state
+                    == ConnectionState.DISCONNECTED
+                ):
+                    self._record_loss(ecu=True)
+
+                    logger.warning(
+                        "ECU communication lost"
+                    )
+
+                    self._set_state(
+                        ConnectionState.RECONNECTING
+                    )
+
+                    if not self.vehicle.enter_adapter_only_mode():
+                        if not self.vehicle.is_adapter_connected():
+                            self._record_loss(adapter=True)
+
+                        return
+
+                    ecu_active = False
+
+                    next_retry = (
+                        monotonic()
+                        + self.reconnect_interval
+                    )
+
+                    self._set_state(
+                        ConnectionState.ADAPTER_ONLY
+                    )
+
+                else:
+                    self._set_state(health_state)
+
+            else:
+                self._set_state(
+                    ConnectionState.ADAPTER_ONLY
+                )
+
+                if monotonic() >= next_retry:
+
+                    self._set_state(
+                        ConnectionState.RECONNECTING
+                    )
+
+                    self._record_attempt(recovery=True)
+
+                    recovered = self.vehicle.recover_ecu()
+
+                    if self._stop_event.is_set():
+                        break
+
+                    if not self.vehicle.is_adapter_connected():
+                        self._record_loss(adapter=True)
+                        return
+
+                    if not self.vehicle.poller.is_running():
+                        return
+
+                    ecu_active = (
+                        recovered
+                        and self.vehicle.is_connected()
+                    )
+
+                    self._record_connection(
+                        ecu_active,
+                        recovery=True,
+                    )
+
+                    if ecu_active:
+                        self._set_state(
+                            ConnectionState.CONNECTING
+                        )
+                    else:
+                        self._set_state(
+                            ConnectionState.ADAPTER_ONLY
+                        )
+
+                    next_retry = (
+                        monotonic()
+                        + self.reconnect_interval
+                    )
 
             self._stop_event.wait(
                 self.monitor_interval

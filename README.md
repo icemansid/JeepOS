@@ -232,6 +232,7 @@ vehicle telemetry arrives at a lower frequency.
     |       `-- jeepos.service
     |
     |-- docs/
+    |   |-- communication-recovery.md
     |   |-- installation.md
     |   |-- obd-inventory.md
     |   |-- systemd.md
@@ -705,6 +706,31 @@ See the [Physical Vehicle Validation Report](docs/validation.md)
 for detailed results, engineering observations, and
 remaining validation requirements.
 
+### Communication Reliability Improvements
+
+Phase 13B implemented independent adapter and ECU
+connectivity verification, adapter-only voltage
+monitoring, automatic ECU recovery, verified sensor
+capability discovery, and cumulative communication
+statistics.
+
+Offline replay successfully decoded 4214 of 4257
+historical ECU telemetry responses (98.99%).
+
+All 84 mixed BUS ERROR responses containing matching
+diagnostic data decoded identically to their
+corresponding data-only responses.
+
+The underlying periodic J1850 communication error
+condition remains under investigation.
+
+The enhanced communication architecture passed
+589 automated regression tests. Additional physical
+vehicle validation remains required.
+
+See the [Communication Reliability and Recovery Report](docs/communication-recovery.md)
+for detailed implementation and engineering findings.
+
 ## Development Status
 
 ### Completed
@@ -767,6 +793,16 @@ remaining validation requirements.
 - [x] Extended warm-idle diagnostic sampling
 - [x] Diagnostic response time benchmarking
 - [x] Expanded telemetry polling capacity analysis
+- [x] Independent adapter and ECU connectivity
+- [x] Verified ECU communication
+- [x] Adapter-only battery voltage monitoring
+- [x] Automatic ECU recovery lifecycle
+- [x] Communication statistics preservation across reconnects
+- [x] Verified ECU sensor capability discovery
+- [x] Adapter-only terminal and graphical dashboard support
+- [x] Historical J1850 communication error analysis
+- [x] Offline J1850 response replay
+- [x] Permanent J1850 response regression coverage
 
 ### In Progress
 
@@ -774,9 +810,8 @@ remaining validation requirements.
 
 ### Planned
 
-- [ ] Investigate periodic J1850 communication errors
-- [ ] Refine ECU connectivity and sensor status reporting
-- [ ] Preserve communication statistics across reconnects
+- [ ] Physical investigation of periodic J1850 communication errors
+- [ ] Physical revalidation of Phase 13B communication improvements
 - [ ] Fuel trim telemetry implementation
 - [ ] Fuel system status monitoring
 - [ ] MIL and emissions readiness monitoring
@@ -835,6 +870,7 @@ in the public project repository.
 - [Systemd service guide](docs/systemd.md)
 - [Physical vehicle validation report](docs/validation.md)
 - [OBD-II diagnostic inventory](docs/obd-inventory.md)
+- [Communication reliability and recovery report](docs/communication-recovery.md)
 
 ## OBD-II Adapter Selection
 

@@ -1,6 +1,9 @@
 """Integration tests for vehicle adapter selection."""
 
 import unittest
+from types import SimpleNamespace
+
+import obd
 
 from unittest.mock import patch
 
@@ -10,6 +13,23 @@ from src.obd.adapter import (
 )
 from src.obd.health import ConnectionState
 from src.obd.vehicle import OBDVehicle
+
+
+def make_pid_response(command):
+    """Return a decoded engine ECU capability response."""
+
+    if command.command != b"0100":
+        raise AssertionError(
+            f"Unexpected discovery command: {command}"
+        )
+
+    message = SimpleNamespace(
+        data=bytearray.fromhex("41 00 BF BE B9 90"),
+        ecu=command.ecu,
+    )
+
+    return command([message])
+
 
 
 class TestVehicleAdapterIntegration(unittest.TestCase):
@@ -33,6 +53,12 @@ class TestVehicleAdapterIntegration(unittest.TestCase):
         self.connection = self.obd.return_value
 
         self.connection.is_connected.return_value = True
+        self.connection.status.return_value = (
+            obd.OBDStatus.CAR_CONNECTED
+        )
+        self.connection.query.side_effect = (
+            make_pid_response
+        )
         self.connection.supports.return_value = True
 
         self.resolve.return_value = "/dev/ttyUSB0"

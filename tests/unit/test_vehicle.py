@@ -1,10 +1,28 @@
 import unittest
+from types import SimpleNamespace
 
 from unittest.mock import MagicMock, patch
 
 import obd
 
 from src.obd.vehicle import OBDVehicle
+
+
+def make_pid_response(command, bitmap="BF BE B9 90"):
+    """Return a decoded engine ECU capability response."""
+
+    if command.command != b"0100":
+        raise AssertionError(
+            f"Unexpected discovery command: {command}"
+        )
+
+    message = SimpleNamespace(
+        data=bytearray.fromhex("41 00 " + bitmap),
+        ecu=command.ecu,
+    )
+
+    return command([message])
+
 
 
 class TestOBDVehicle(unittest.TestCase):
@@ -15,6 +33,9 @@ class TestOBDVehicle(unittest.TestCase):
         self.connection = MagicMock()
 
         self.connection.is_connected.return_value = True
+        self.connection.status.return_value = (
+            obd.OBDStatus.CAR_CONNECTED
+        )
         self.connection.supports.return_value = True
 
         self.connection.protocol_name.return_value = (
@@ -22,6 +43,7 @@ class TestOBDVehicle(unittest.TestCase):
         )
 
         self.vehicle._connection = self.connection
+        self.vehicle._ecu_verified = True
 
         self.addCleanup(self.vehicle.disconnect)
 
@@ -170,6 +192,9 @@ class TestOBDVehicle(unittest.TestCase):
         connection = mock_obd.return_value
 
         connection.is_connected.return_value = False
+        connection.status.return_value = (
+            obd.OBDStatus.NOT_CONNECTED
+        )
 
         self.assertFalse(vehicle.connect())
 
@@ -187,6 +212,12 @@ class TestOBDVehicle(unittest.TestCase):
         connection = mock_obd.return_value
 
         connection.is_connected.return_value = True
+        connection.status.return_value = (
+            obd.OBDStatus.CAR_CONNECTED
+        )
+        connection.query.side_effect = (
+            make_pid_response
+        )
         connection.supports.return_value = True
 
         with patch.object(vehicle.poller, "start") as start:
@@ -206,10 +237,21 @@ class TestOBDVehicle(unittest.TestCase):
         connection = mock_obd.return_value
 
         connection.is_connected.return_value = True
+        connection.status.return_value = (
+            obd.OBDStatus.CAR_CONNECTED
+        )
+        connection.query.side_effect = (
+            make_pid_response
+        )
 
         connection.supports.side_effect = (
             lambda command:
             command.name != "INTAKE_TEMP"
+        )
+
+        connection.query.side_effect = (
+            lambda command:
+            make_pid_response(command, "BF BC B9 90")
         )
 
         with patch.object(vehicle.poller, "start"):

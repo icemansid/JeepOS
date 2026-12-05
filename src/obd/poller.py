@@ -24,7 +24,34 @@ class SensorPoller:
 
         self._stop_event = Event()
         self._lifecycle_lock = Lock()
+        self._selection_lock = Lock()
+        self._enabled_sensors = frozenset(SENSORS)
         self._thread: Optional[Thread] = None
+
+    def set_enabled_sensors(self, names) -> None:
+        """Select sensors eligible for polling."""
+
+        selected = frozenset(names)
+        unknown = selected.difference(SENSORS)
+
+        if unknown:
+            raise ValueError(
+                f"Unknown sensors: {sorted(unknown)}"
+            )
+
+        with self._selection_lock:
+            self._enabled_sensors = selected
+
+    def enabled_sensors(self) -> frozenset[str]:
+        """Return an immutable polling selection."""
+
+        with self._selection_lock:
+            return self._enabled_sensors
+
+    def enable_all_sensors(self) -> None:
+        """Restore polling eligibility for all sensors."""
+
+        self.set_enabled_sensors(SENSORS)
 
     def start(self) -> None:
         """Start the background polling thread."""
@@ -94,10 +121,13 @@ class SensorPoller:
 
         while not self._stop_event.is_set():
 
+            enabled = self.enabled_sensors()
+
             active = [
                 name
                 for name in SENSORS
-                if self.cache.get_sensor(name).supported
+                if name in enabled
+                and self.cache.get_sensor(name).supported
             ]
 
             if not active:
@@ -123,6 +153,9 @@ class SensorPoller:
 
             if self._stop_event.is_set():
                 break
+
+            if name not in self.enabled_sensors():
+                continue
 
             self._poll_sensor(name)
 

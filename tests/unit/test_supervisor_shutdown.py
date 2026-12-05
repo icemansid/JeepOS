@@ -13,8 +13,10 @@ class TestSupervisorShutdown(unittest.TestCase):
 
     def setUp(self):
         self.vehicle = MagicMock()
-        self.vehicle.connect.return_value = True
+        self.vehicle.connect_adapter.return_value = True
         self.vehicle.is_connected.return_value = True
+        self.vehicle.is_adapter_connected.return_value = True
+        self.vehicle.enter_adapter_only_mode.return_value = False
         self.vehicle.poller.is_running.return_value = True
         self.vehicle.health.state.return_value = (
             ConnectionState.CONNECTED
@@ -117,7 +119,7 @@ class TestSupervisorShutdown(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 supervisor.disconnect()
 
-        attempts = self.vehicle.connect.call_count
+        attempts = self.vehicle.connect_adapter.call_count
 
         with self.assertRaisesRegex(
             RuntimeError,
@@ -126,7 +128,7 @@ class TestSupervisorShutdown(unittest.TestCase):
             supervisor.connect()
 
         self.assertEqual(
-            self.vehicle.connect.call_count,
+            self.vehicle.connect_adapter.call_count,
             attempts,
         )
 
@@ -141,7 +143,7 @@ class TestSupervisorShutdown(unittest.TestCase):
             release.wait(5)
             return False
 
-        self.vehicle.connect.side_effect = (
+        self.vehicle.connect_adapter.side_effect = (
             blocked_connection
         )
 

@@ -35,6 +35,7 @@ class TerminalDashboard:
     CONNECTION_COLORS = {
         "connected": "green",
         "connecting": "cyan",
+        "adapter_only": "cyan",
         "degraded": "yellow",
         "reconnecting": "yellow",
         "disconnected": "red",
@@ -94,6 +95,11 @@ class TerminalDashboard:
                     ConnectionState.DEGRADED,
                 )
                 and status == "fresh"
+                and not (
+                    name == "battery_voltage"
+                    and connection_state
+                    == ConnectionState.ADAPTER_ONLY
+                )
             ):
                 status = "stale"
 
@@ -133,11 +139,12 @@ class TerminalDashboard:
             )
 
         state = connection_state.value
+        state_label = state.upper().replace("_", " ")
         connection_color = self.CONNECTION_COLORS.get(state, "white")
 
         header = Text.from_markup(
             f"Source: {source} | "
-            f"[{connection_color}]{state.upper()}[/{connection_color}]"
+            f"[{connection_color}]{state_label}[/{connection_color}]"
         )
 
         stats = statistics.get("telemetry", statistics)
@@ -161,7 +168,7 @@ class TerminalDashboard:
 
         if "connection_attempts" in statistics:
             footer.append(
-                f" | Connections: "
+                f" | ECU connections: "
                 f"{statistics['successful_connections']}"
                 f"/{statistics['connection_attempts']}"
             )
