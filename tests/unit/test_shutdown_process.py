@@ -25,6 +25,7 @@ class TestProcessShutdown(unittest.TestCase):
             log_path = Path(directory) / "jeepos.log"
 
             env = os.environ.copy()
+            env["JEEPOS_LOG_FILE"] = str(log_path)
             env["SDL_VIDEODRIVER"] = "dummy"
             env["SDL_AUDIODRIVER"] = "dummy"
             env["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"

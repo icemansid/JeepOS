@@ -14,6 +14,7 @@ from src.obd.mock_vehicle import MockVehicle
 from src.obd.vehicle import OBDVehicle, DEFAULT_PORT
 from src.obd.supervisor import ConnectionSupervisor
 from src.shutdown import ShutdownController
+from src.logging_config import configure_logging
 
 
 def parse_arguments():
@@ -374,20 +375,14 @@ def run_application(shutdown):
     args = parse_arguments()
     console = Console()
 
-    logging.basicConfig(
-        filename="jeepos.log",
-        level=logging.DEBUG if args.debug else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-
-    # Route python-obd messages through JeepOS logging.
-    obd_logger = logging.getLogger("obd")
-
-    for handler in list(obd_logger.handlers):
-        obd_logger.removeHandler(handler)
-
-    obd_logger.setLevel(logging.NOTSET)
-    obd_logger.propagate = True
+    try:
+        log_file = configure_logging(debug=args.debug)
+    except (OSError, ValueError) as error:
+        Console(stderr=True).print(
+            f"Unable to initialize application logging: {error}",
+            markup=False,
+        )
+        return 1
 
 
     vehicle = None
@@ -434,7 +429,8 @@ def run_application(shutdown):
         logging.exception("JeepOS application error")
 
         console.print(
-            "[red]Application error. See jeepos.log.[/red]"
+            f"Application error. See {log_file}.",
+            markup=False,
         )
 
         exit_code = 1

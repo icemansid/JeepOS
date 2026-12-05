@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .env
 *.log
+*.log.*
 .DS_Store
 graphics-test.png
 graphics-benchmark.png

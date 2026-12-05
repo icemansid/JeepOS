@@ -239,6 +239,10 @@ class TestApplicationLifecycle(unittest.TestCase):
 
         self.start_patch("src.main.Console")
         self.start_patch("src.main.logging")
+        self.logging_config = self.start_patch(
+            "src.main.configure_logging",
+            return_value="jeepos.log",
+        )
 
     def start_patch(self, target, **kwargs):
         patcher = patch(target, **kwargs)
@@ -357,6 +361,37 @@ class TestApplicationLifecycle(unittest.TestCase):
 
         self.assertEqual(
             self.run_application(), 1
+        )
+
+    def test_logging_io_failure(self):
+        self.logging_config.side_effect = (
+            OSError("Cannot open log file")
+        )
+
+        self.assertEqual(
+            self.run_application(), 1
+        )
+
+        self.factory.assert_not_called()
+
+    def test_logging_configuration_failure(self):
+        self.logging_config.side_effect = (
+            ValueError("Invalid log configuration")
+        )
+
+        self.assertEqual(
+            self.run_application(), 1
+        )
+
+        self.factory.assert_not_called()
+
+    def test_debug_logging_forwarded(self):
+        self.assertEqual(
+            self.run_application("--debug"), 0
+        )
+
+        self.logging_config.assert_called_once_with(
+            debug=True
         )
 
     def test_factory_failure(self):

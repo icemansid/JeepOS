@@ -11,7 +11,11 @@ The service provides:
 - Native KMSDRM graphics
 - Graceful SIGTERM shutdown
 - Automatic recovery from application failures
-- Restart rate limiting
+- Automatic startup at operating system boot
+- Persistent application logging
+- Automatic size-based log rotation
+- Restricted log file permissions
+- Continuous failure recovery with a restart delay
 - Systemd journal integration
 
 ## Prerequisites
@@ -42,7 +46,13 @@ The initial configuration uses:
 | Resolution | 1024 x 768 |
 | Target FPS | 30 |
 | Restart policy | On failure |
-| Restart delay | 5 seconds |
+| Restart delay | 15 seconds |
+| Startup rate limit | Disabled |
+| Application log | /var/log/jeepos/jeepos.log |
+| Log directory permissions | 0750 |
+| Service umask | 0077 |
+| Configured log file size | 5 MiB |
+| Rotated log backups | 4 |
 | Shutdown timeout | 90 seconds |
 
 Adjust the user, group, installation directory, and
@@ -88,9 +98,75 @@ Follow service logs:
 
     sudo journalctl -u jeepos.service -f
 
-View application logs from the installation directory:
+View recent application logs:
 
-    tail -f jeepos.log
+    tail -n 50 /var/log/jeepos/jeepos.log
+
+Follow application logs across rotation:
+
+    tail -F /var/log/jeepos/jeepos.log
+
+## Automatic Startup
+
+After successful manual service validation, enable
+automatic startup:
+
+    sudo systemctl enable jeepos.service
+
+Verify automatic startup:
+
+    systemctl is-enabled jeepos.service
+
+Disable automatic startup:
+
+    sudo systemctl disable jeepos.service
+
+Disabling startup does not stop an already running service.
+
+JeepOS starts without an interactive login, SSH session,
+or graphical desktop environment.
+
+## Persistent Application Logging
+
+Systemd creates the application log directory using
+LogsDirectory=jeepos and LogsDirectoryMode=0750.
+
+The service sets JEEPOS_LOG_FILE to:
+
+    /var/log/jeepos/jeepos.log
+
+Manual execution defaults to jeepos.log in the current
+working directory unless JEEPOS_LOG_FILE is configured.
+
+The configured parent directory must exist and be writable.
+
+The rotating file handler uses a configured maximum size
+of 5 MiB and retains four backups:
+
+    jeepos.log
+    jeepos.log.1
+    jeepos.log.2
+    jeepos.log.3
+    jeepos.log.4
+
+The nominal combined storage allocation is 25 MiB.
+This is not a filesystem quota or a strict disk usage limit.
+
+New log files are created with owner-only permissions.
+Existing file permissions are not automatically corrected.
+
+The default logging level is INFO. The --debug argument
+enables DEBUG logging.
+
+Systemd journal storage and retention are independent
+of the application log rotation policy.
+
+Multiple application instances must not share a log file.
+
+Inspect log files and permissions:
+
+    ls -lh /var/log/jeepos/
+    stat -c '%a %U:%G %n' /var/log/jeepos/jeepos.log
 
 ## Graceful Shutdown
 
@@ -117,12 +193,22 @@ before forcibly terminating remaining processes.
 Systemd restarts JeepOS following unexpected application
 failures.
 
-The configured restart delay is five seconds.
+The configured restart delay is 15 seconds.
 
-The service limits startup attempts to five within a
-60-second interval to prevent continuous restart loops.
+Startup rate limiting is disabled so that temporary
+hardware or display failures do not leave the service
+permanently stopped.
 
-A normal service stop does not trigger automatic restart.
+The restart delay reduces the frequency of repeated
+startup attempts.
+
+A normal service stop or successful application exit
+does not trigger automatic restart.
+
+Extended failure recovery was validated by disconnecting
+the HDMI KVM and allowing repeated startup failures.
+JeepOS recovered automatically after nine restart
+attempts when the display became available again.
 
 ## Troubleshooting
 
@@ -155,12 +241,32 @@ failed when the HDMI KVM was disconnected.
 Connecting the KVM restored successful operation without
 changes to the service configuration.
 
-### Service Start Rate Limit
+### Repeated Startup Failures
 
-After correcting a startup failure:
+Inspect service state and restart counters:
 
-    sudo systemctl reset-failed jeepos.service
+    systemctl show jeepos.service -p ActiveState -p NRestarts
+
+Review the application log:
+
+    tail -n 50 /var/log/jeepos/jeepos.log
+
+Stop the service while investigating persistent failures:
+
+    sudo systemctl stop jeepos.service
+
+After correcting the underlying problem:
+
     sudo systemctl start jeepos.service
+
+### Logging Initialization Failure
+
+Verify that the configured log directory exists and is
+writable by the service account.
+
+Inspect startup errors in the systemd journal:
+
+    sudo journalctl -u jeepos.service -n 50 --no-pager
 
 ## Validation Results
 
@@ -170,7 +276,7 @@ system SDL2 2.32.4.
 
 | Validation | Result |
 | --- | --- |
-| Automated regression tests | 421 passed |
+| Automated regression tests | 442 passed |
 | Service definition verification | Passed |
 | Non-root service execution | Passed |
 | Native KMSDRM initialization | Passed |
@@ -180,14 +286,53 @@ system SDL2 2.32.4.
 | Manual service restart | Passed |
 | Automatic crash recovery | Passed |
 | Graphics reinitialization | Passed |
+| Persistent application logging | Passed |
+| Production log permissions | Passed |
+| Automated log rotation tests | Passed |
+| Extended startup failure recovery | Passed |
+| Automatic boot startup | Passed |
+| Unattended warm reboot | Passed |
+| Unattended cold boot | Passed |
+| Operating system shutdown | Passed |
+| Additional reboot cycles | Waived |
+
+### Boot Performance
+
+| Measurement | Warm reboot | Cold boot |
+|-------------|-------------|-----------|
+| Kernel startup | 4.747s | 4.770s |
+| Userspace startup | 26.801s | 26.790s |
+| Total OS startup | 31.548s | 31.560s |
+| Graphics initialization | 5.547s | 5.529s |
+| Automatic restart attempts | 0 | 0 |
+
+Both boot cycles initialized the graphical dashboard
+without SSH login or manual service intervention.
+
+Persistent application logs confirmed successful
+SIGTERM shutdown and exit code 0 before both boots.
+
+These measurements apply to the tested Raspberry Pi 3
+development configuration.
 
 ## Current Limitations
 
-Initial service validation uses simulated telemetry
-and HDMI video output.
+Service validation uses simulated telemetry and HDMI
+video output.
 
-Physical OBD-II shutdown behavior, composite video,
-repeated signals during cleanup, and automatic boot
-startup require additional validation.
+The following require additional validation:
 
-Application file log rotation is not yet implemented.
+- Physical OBD-II shutdown behavior
+- Integrated physical vehicle operation
+- Composite video output
+- Repeated signals during application cleanup
+- Unexpected power-loss resilience
+- Full-size production log rotation
+- Long-term unattended operation
+
+One warm reboot and one cold boot were successfully
+validated. Additional reboot reliability cycles were
+waived.
+
+The service is not yet configured for final vehicle
+operation.

@@ -101,6 +101,23 @@ and troubleshooting.
 Automatic boot startup should remain disabled until
 service validation is complete.
 
+After successful validation, enable automatic startup:
+
+    sudo systemctl enable jeepos.service
+
+The service creates its persistent application log
+directory automatically:
+
+    /var/log/jeepos/
+
+Application logs rotate at a configured size of 5 MiB
+with four retained backups.
+
+Stop the service before performing interactive native
+graphics tests:
+
+    sudo systemctl stop jeepos.service
+
 ### Manual Installation
 
 The following numbered sections document the complete
@@ -560,7 +577,7 @@ Run the complete hardware-independent test suite.
 
     python -m unittest discover -s tests/unit -q
 
-The current development test suite contains 421 passing
+The current development test suite contains 442 passing
 automated regression tests.
 
 The test count will increase as development continues.
@@ -715,29 +732,31 @@ seconds with the default configuration.
 - Native composite video output has not yet been validated.
 - Integrated graphical operation in the physical vehicle
   has not yet been validated.
-- Automatic startup and service recovery are not yet
-  configured.
-- Production log rotation is not yet configured.
 - Automotive power management remains under development.
-- The manual installation procedure has been validated
-  using a separately imaged microSD card.
-- The automated installer has been validated against an
-  existing development installation, including repeated
-  execution and native Pygame preservation.
-- A complete automated installation on a freshly imaged
-  operating system remains pending validation.
+- Unexpected power-loss resilience has not been validated.
+- The manual and automated installation procedures have
+  been validated using a separately imaged microSD card.
+- Repeated installer execution and native Pygame
+  preservation were validated on the development system.
+- Additional fresh-install adapter tests and installer
+  repeatability tests were waived.
+- One unattended warm reboot and one unattended cold boot
+  have been validated successfully.
+- Additional reboot reliability cycles were waived.
+- Log rotation is covered by automated testing, but
+  full-size production log rotation remains unverified.
 
 ## 22. Next Steps
 
-After completing the installation, proceed with production
-deployment configuration.
+Systemd deployment, automatic startup, graceful shutdown,
+automatic application restart, and persistent rotating
+application logging have been implemented and validated
+within the documented development scope.
 
-Production deployment will include:
+Remaining production deployment activities include:
 
-- Systemd service configuration
-- Automatic application startup
-- Graceful application shutdown
-- Automatic application restart
-- Log rotation
-- Production display configuration
-- Physical vehicle validation
+- Integrated physical vehicle testing
+- Composite video configuration and validation
+- Automotive power management
+- Final vehicle installation
+- Home Assistant integration

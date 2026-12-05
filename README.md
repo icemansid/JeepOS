@@ -208,6 +208,7 @@ vehicle telemetry arrives at a lower frequency.
     |-- src/
     |   |-- main.py
     |   |-- shutdown.py
+    |   |-- logging_config.py
     |   |
     |   |-- obd/
     |   |   |-- adapter.py
@@ -235,6 +236,7 @@ vehicle telemetry arrives at a lower frequency.
     `-- tests/
         |-- Hardware and interactive tests
         `-- unit/
+            |-- test_logging_config.py
             |-- test_shutdown.py
             |-- test_shutdown_process.py
             |-- test_supervisor_shutdown.py
@@ -406,8 +408,23 @@ Manage the service:
 A compatible display output must be available when
 using KMSDRM.
 
-Automatic boot startup is not enabled during initial
-service validation.
+After validating service operation, enable automatic
+startup:
+
+    sudo systemctl enable jeepos.service
+
+Disable automatic startup when required:
+
+    sudo systemctl disable jeepos.service
+
+JeepOS has been validated during unattended warm reboot
+and cold boot operation.
+
+Application failures trigger automatic restart attempts
+with a 15-second delay and no startup rate limit.
+
+Stop the service before manually launching another
+native graphical JeepOS instance.
 
 See the [Systemd Service Guide](docs/systemd.md)
 for configuration, troubleshooting, and validation
@@ -458,35 +475,56 @@ readings.
 
 ## Logging
 
-Application events are recorded in:
+JeepOS uses centralized, size-based rotating application logs.
 
-    jeepos.log
+| Setting | Value |
+|---------|-------|
+| Manual execution log | jeepos.log |
+| Systemd application log | /var/log/jeepos/jeepos.log |
+| Default logging level | INFO |
+| Maximum configured file size | 5 MiB |
+| Rotated backups | 4 |
+| Nominal total log storage | 25 MiB |
+| Newly created file permissions | 0600 |
 
-The log includes:
+The application retains the active log and up to four
+rotated backups. Older backups are removed automatically.
 
-- Application startup and shutdown.
-- Graphics initialization.
-- Vehicle connection attempts.
-- Communication failures.
-- Connection state transitions.
-- Theme changes.
-- Application exceptions.
+Application logs include startup, shutdown, graphics
+initialization, vehicle communication, connection state
+transitions, theme changes, and application exceptions.
 
 Enable additional diagnostic logging:
 
     python -m src.main --source obd --display graphics --debug
 
-View recent application events:
+Override the default application log location:
 
-    tail -n 50 jeepos.log
+    JEEPOS_LOG_FILE=/tmp/jeepos-debug.log python -m src.main --debug
 
-Monitor application events continuously:
+The parent directory must exist and be writable.
 
-    tail -f jeepos.log
+View recent service application events:
+
+    tail -n 50 /var/log/jeepos/jeepos.log
+
+Follow the application log across rotation:
+
+    tail -F /var/log/jeepos/jeepos.log
+
+View systemd lifecycle events:
+
+    sudo journalctl -u jeepos.service -n 50 --no-pager
+
+Application logs persist across operating system restarts.
+Systemd journal retention is managed separately.
+
+Do not run multiple application instances using the
+same log file.
 
 ## Testing
 
-JeepOS currently includes 421 automated regression tests.
+JeepOS currently includes 442 automated regression tests.
 
 GitHub Actions runs the hardware-independent regression
 suite for changes to the main branch and pull requests.
@@ -516,6 +554,9 @@ Automated tests cover:
 - Application lifecycle.
 - Graphical event handling.
 - Command-line argument validation.
+- Logging configuration and rotation.
+- Logging initialization failure handling.
+- Process-level graceful shutdown.
 
 Interactive hardware tests are maintained separately from
 the automated unit test suite.
@@ -573,15 +614,21 @@ and software configuration.
 - [x] Systemd service deployment
 - [x] Native graphical service validation
 - [x] Automatic application crash recovery
+- [x] Centralized rotating log configuration
+- [x] Persistent service application logging
+- [x] Restricted log file permissions
+- [x] Extended startup failure recovery
+- [x] Automatic startup through systemd
+- [x] Unattended warm reboot validation
+- [x] Unattended cold boot validation
+- [x] Graceful operating system shutdown
 
 ### In Progress
 
-- [ ] Deployment configuration
+- [ ] Production display and vehicle configuration
 
 ### Planned
 
-- [ ] Automatic startup through systemd
-- [ ] Log rotation
 - [ ] Integrated physical vehicle testing
 - [ ] Composite video validation
 - [ ] Final vehicle installation
