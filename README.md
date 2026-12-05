@@ -188,15 +188,23 @@ vehicle telemetry arrives at a lower frequency.
     jeep-display/
     |
     |-- README.md
+    |-- LICENSE
+    |-- install.sh
     |-- requirements.txt
     |
+    |-- .github/
+    |   `-- workflows/
+    |       `-- tests.yml
+    |
     |-- docs/
+    |   |-- installation.md
     |   `-- vehicle.md
     |
     |-- src/
     |   |-- main.py
     |   |
     |   |-- obd/
+    |   |   |-- adapter.py
     |   |   |-- telemetry.py
     |   |   |-- source.py
     |   |   |-- sensors.py
@@ -228,8 +236,57 @@ vehicle telemetry arrives at a lower frequency.
 JeepOS uses a Python virtual environment and system-provided
 SDL2 graphics libraries.
 
+### Quick Start
+
+The automated installer requires:
+
+- Raspberry Pi OS Lite 64-bit (Debian 13 Trixie).
+- An ARM64 Raspberry Pi.
+- A normal user account with sudo access.
+- Internet connectivity during installation.
+
+Install Git and obtain the JeepOS source code:
+
+    sudo apt update
+    sudo apt install -y git
+    git clone https://github.com/icemansid/JeepOS.git ~/jeep-display
+    cd ~/jeep-display
+
+Run the automated installer:
+
+    ./install.sh
+
+Do not run the installer with sudo.
+
+The installer performs the following operations:
+
+- Validates the operating system and architecture.
+- Installs required system packages.
+- Verifies hardware access permissions.
+- Creates or reuses an isolated Python virtual environment.
+- Installs the pinned Python dependencies.
+- Builds Pygame against system SDL2 when required.
+- Verifies native KMSDRM support.
+- Checks Python dependency integrity.
+- Runs the automated regression test suite.
+
+Native Pygame compilation may take 15 minutes or longer
+on a Raspberry Pi 3.
+
+The installer can be executed again without unnecessarily
+rebuilding a compatible native Pygame installation.
+
+Installation logs are stored by default in:
+
+    ~/.local/state/jeepos/
+
+The installer also respects XDG_STATE_HOME when configured.
+
+### Manual Installation
+
 See the [Installation Guide](docs/installation.md) for
-system dependencies, Python setup, and graphics configuration.
+operating system preparation, manual installation,
+troubleshooting, and hardware verification.
 
 ### Important Graphics Dependency
 
@@ -244,7 +301,10 @@ for native graphical output.
 
 ## Running JeepOS
 
-Activate the project virtual environment:
+From the directory where JeepOS was cloned, activate
+the project virtual environment.
+
+For the example installation directory:
 
     cd ~/jeep-display
     source .venv/bin/activate
@@ -382,6 +442,11 @@ Monitor application events continuously:
 
 ## Testing
 
+JeepOS currently includes 392 automated regression tests.
+
+GitHub Actions runs the hardware-independent regression
+suite for changes to the main branch and pull requests.
+
 Run the complete automated regression suite:
 
     python -m unittest discover -s tests/unit -v
@@ -449,10 +514,16 @@ and software configuration.
 - [x] Complete simulated telemetry
 - [x] Automated application and graphical loop testing
 
+- [x] Installation documentation
+- [x] Portable OBD-II adapter discovery
+- [x] GitHub Actions continuous integration
+- [x] Independent clean operating system installation
+- [x] Automated installer implementation
+- [x] Installer repeatability and static analysis
+
 ### In Progress
 
-- [x] Installation documentation
-- [ ] Automated dependency installation
+- [ ] Automated fresh operating system installation validation
 - [ ] Deployment configuration
 
 ### Planned

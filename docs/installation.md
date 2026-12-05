@@ -1,5 +1,96 @@
 # JeepOS Installation Guide
 
+## Automated Installation
+
+The automated installer is the preferred method for
+installing JeepOS on a supported Raspberry Pi.
+
+### Prerequisites
+
+- Raspberry Pi OS Lite 64-bit based on Debian 13 Trixie.
+- ARM64 architecture.
+- A normal user account with sudo privileges.
+- Internet connectivity.
+- Sufficient storage for system packages and native compilation.
+
+The hostname, username, and project directory may be
+selected by the administrator.
+
+Prepare the operating system using Sections 4 and 5
+of this guide before running the installer.
+
+### Obtain JeepOS
+
+    sudo apt update
+    sudo apt install -y git
+    git clone https://github.com/icemansid/JeepOS.git ~/jeep-display
+    cd ~/jeep-display
+
+### Run the Installer
+
+    ./install.sh
+
+Run the installer as a normal user, not as root.
+
+The installer validates the operating system, installs
+system dependencies, checks hardware permissions, creates
+an isolated Python virtual environment, installs Python
+dependencies, verifies native SDL2 and KMSDRM support,
+and runs the automated regression tests.
+
+Native Pygame compilation may take 15 minutes or longer
+on a Raspberry Pi 3.
+
+If required hardware group memberships are missing,
+the installer displays the command needed to add them.
+
+After applying group membership changes, log out and
+back in before rerunning the installer.
+
+### Installation Logs
+
+Installation logs are stored by default in:
+
+    ~/.local/state/jeepos/
+
+When XDG_STATE_HOME is configured, the installer uses
+its jeepos subdirectory instead.
+
+Each execution creates a separate installation log with
+owner-only read and write permissions.
+
+Inspect the available logs:
+
+    ls -lht "${XDG_STATE_HOME:-$HOME/.local/state}/jeepos/"
+
+### Repeat Installation
+
+The installer can be executed multiple times.
+
+An existing compatible native Pygame installation is
+preserved rather than unnecessarily rebuilt.
+
+### Launch JeepOS
+
+From the project directory:
+
+    source .venv/bin/activate
+    python -m src.main --source simulator --display terminal
+
+For native graphical output:
+
+    python -m src.main --source simulator --display graphics
+
+After automated installation, continue with the hardware
+and application verification procedures in Sections 13
+through 20.
+
+### Manual Installation
+
+The following numbered sections document the complete
+manual installation process for troubleshooting,
+development, and recovery.
+
 ## 1. Overview
 
 This document describes the installation and configuration
@@ -25,6 +116,10 @@ Pygame, SDL2, and the Linux KMSDRM graphics subsystem.
 | Hostname | JeepOS |
 | Application user | pi |
 | Project directory | /home/pi/jeep-display |
+
+The hostname, application username, and project directory
+shown above are examples from the verified environment
+and are not fixed installation requirements.
 
 Other hardware and software versions may work but have not
 been formally validated.
@@ -69,8 +164,8 @@ OS Lite operating system.
 
 Configure the following during installation:
 
-- Hostname: JeepOS
-- Username: pi
+- Hostname: JeepOS or another preferred hostname
+- Username: pi or another normal user with sudo access
 - A secure, unique password
 - SSH access
 - Network connectivity
@@ -82,6 +177,9 @@ A graphical desktop environment is not required.
 After installation, connect to the Raspberry Pi using SSH.
 
     ssh pi@JeepOS.local
+
+Replace the example username and hostname with the
+values configured during operating system installation.
 
 If hostname resolution is unavailable, use the Raspberry Pi
 IP address instead.
@@ -115,7 +213,7 @@ tools, and graphics development libraries.
     sudo apt install -y --no-install-recommends \
         git \
         python3 \
-        python3-pip \
+        usbutils \
         python3-venv \
         python3-dev \
         build-essential \
@@ -124,7 +222,7 @@ tools, and graphics development libraries.
         libsdl2-image-dev \
         libsdl2-mixer-dev \
         libsdl2-ttf-dev \
-        libfreetype6-dev \
+        libfreetype-dev \
         libportmidi-dev \
         libjpeg-dev \
         libpng-dev
@@ -139,7 +237,7 @@ graphics devices, and input devices.
 
 Add the application user to the required groups.
 
-    sudo usermod -aG dialout,video,render,input pi
+    sudo usermod -aG dialout,video,render,input "$(id -un)"
 
 Restart the Raspberry Pi to apply group membership changes.
 
@@ -162,14 +260,12 @@ JeepOS should run as an unprivileged user rather than root.
 
 ## 8. Obtain the JeepOS Source Code
 
-Place a complete copy of the JeepOS project in:
+Clone the public JeepOS Git repository:
 
-    /home/pi/jeep-display
+    git clone https://github.com/icemansid/JeepOS.git ~/jeep-display
 
-The project may be transferred from an existing development
-system or cloned from a Git repository when one is available.
-
-A public Git repository has not yet been established.
+The example installation directory is ~/jeep-display.
+Another writable project directory may be used.
 
 Verify the project files.
 
@@ -180,6 +276,8 @@ Verify the project files.
 The project should contain:
 
 - README.md
+- LICENSE
+- install.sh
 - requirements.txt
 - src/
 - tests/
@@ -200,9 +298,12 @@ Verify that the virtual environment is active.
     which python
     python --version
 
-The Python executable should be located under:
+The Python executable should be located under the
+project's .venv/bin/ directory.
 
-    /home/pi/jeep-display/.venv/bin/
+For the example installation:
+
+    ~/jeep-display/.venv/bin/
 
 Update the Python package installation tools.
 
@@ -443,8 +544,8 @@ Run the complete hardware-independent test suite.
 
     python -m unittest discover -s tests/unit -q
 
-At the time this installation guide was created, the
-development test suite contained 358 passing tests.
+The current development test suite contains 392 passing
+automated regression tests.
 
 The test count will increase as development continues.
 
@@ -602,8 +703,13 @@ seconds with the default configuration.
   configured.
 - Production log rotation is not yet configured.
 - Automotive power management remains under development.
-- Installation on a second clean Raspberry Pi has not yet
-  been performed.
+- The manual installation procedure has been validated
+  using a separately imaged microSD card.
+- The automated installer has been validated against an
+  existing development installation, including repeated
+  execution and native Pygame preservation.
+- A complete automated installation on a freshly imaged
+  operating system remains pending validation.
 
 ## 22. Next Steps
 
