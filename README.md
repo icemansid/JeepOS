@@ -102,6 +102,7 @@ not included in ECU communication health calculations.
 ### Vehicle
 
 - 2004 Jeep Wrangler
+- 4.0L inline-six engine
 - SAE J1850 VPW
 - OBD-II protocol ID 2
 - Vehicle communication rate of 10.4 kbps
@@ -203,6 +204,7 @@ vehicle telemetry arrives at a lower frequency.
     |-- docs/
     |   |-- installation.md
     |   |-- systemd.md
+    |   |-- validation.md
     |   `-- vehicle.md
     |
     |-- src/
@@ -349,9 +351,17 @@ connecting to a vehicle.
 
     python -m src.main --source obd --display graphics
 
+Native graphical operation with live vehicle telemetry
+requires additional physical validation.
+
 ### Terminal Dashboard
 
     python -m src.main --source obd --display terminal
+
+The terminal dashboard has been validated using all nine
+telemetry measurements on the physical vehicle during
+stationary ignition-on, engine-off and engine-running
+operation.
 
 ### Simulated Engine-Off Mode
 
@@ -423,8 +433,22 @@ and cold boot operation.
 Application failures trigger automatic restart attempts
 with a 15-second delay and no startup rate limit.
 
+Physical vehicle operation has also been validated using
+a temporary systemd override with the OBD-II source and
+terminal display backend.
+
+The service successfully recovered from ignition-off
+startup, established ECU communication automatically,
+and performed graceful SIGTERM shutdown without an
+unexpected systemd restart.
+
+The repository service definition retains the simulator
+and graphical display configuration until final vehicle
+deployment is validated.
+
 Stop the service before manually launching another
-native graphical JeepOS instance.
+JeepOS instance that would use the same graphics device,
+OBD-II adapter, or application log file.
 
 See the [Systemd Service Guide](docs/systemd.md)
 for configuration, troubleshooting, and validation
@@ -571,11 +595,37 @@ The Raspberry Pi 3 development platform has demonstrated:
 - Successful headless rendering at 640x480.
 - Optimized caching of fonts and gauge graphics.
 
-Physical vehicle communication testing demonstrated 89
-successful requests out of 90 diagnostic requests.
+The December 3, 2026 physical vehicle communication
+benchmark demonstrated 89 successful requests out of
+90 diagnostic requests (98.9%).
 
-Performance results are specific to the tested hardware
-and software configuration.
+Extended physical vehicle testing on December 5, 2026
+demonstrated the following application-level results:
+
+| Measurement | Result |
+|---|---:|
+| Total telemetry requests | 1859 |
+| Successful requests | 1847 |
+| Failed requests | 12 |
+| Request success rate | 99.4% |
+| Telemetry measurements validated | 9 of 9 |
+| USB recovery after final insertion | Approximately 7 seconds |
+| Physical vehicle systemd shutdown | 476 ms |
+| Unexpected systemd restarts | 0 |
+
+The application recovered automatically from ECU
+communication interruptions and physical USB adapter
+disconnection without restarting the application process.
+
+Intermittent J1850 BUS ERROR messages were observed
+during diagnostic logging and remain under investigation.
+
+Performance results are specific to the tested hardware,
+software configuration, and observation windows.
+
+See the [Physical Vehicle Validation Report](docs/validation.md)
+for detailed results, engineering observations, and
+remaining validation requirements.
 
 ## Development Status
 
@@ -622,6 +672,16 @@ and software configuration.
 - [x] Unattended warm reboot validation
 - [x] Unattended cold boot validation
 - [x] Graceful operating system shutdown
+- [x] Integrated stationary physical vehicle telemetry testing
+- [x] Physical validation of all nine telemetry measurements
+- [x] Ignition-on, engine-off vehicle operation
+- [x] Engine-running vehicle operation
+- [x] Extended physical vehicle polling validation
+- [x] Physical ECU communication interruption recovery
+- [x] Physical USB adapter disconnection and recovery
+- [x] Physical vehicle graceful application shutdown
+- [x] Headless vehicle-mode systemd validation
+- [x] Physical vehicle validation documentation
 
 ### In Progress
 
@@ -629,8 +689,15 @@ and software configuration.
 
 ### Planned
 
-- [ ] Integrated physical vehicle testing
+- [ ] Investigate periodic J1850 communication errors
+- [ ] Refine ECU connectivity and sensor status reporting
+- [ ] Native graphical validation with live vehicle telemetry
 - [ ] Composite video validation
+- [ ] Final production display selection and integration
+- [ ] Moving-vehicle telemetry validation
+- [ ] Automotive power management
+- [ ] Unexpected power-loss resilience
+- [ ] Long-term unattended vehicle operation
 - [ ] Final vehicle installation
 - [ ] Home Assistant integration
 
@@ -653,6 +720,7 @@ validated before relying on them during vehicle operation.
 - [Vehicle hardware and communication findings](docs/vehicle.md)
 - [Installation guide](docs/installation.md)
 - [Systemd service guide](docs/systemd.md)
+- [Physical vehicle validation report](docs/validation.md)
 
 ## OBD-II Adapter Selection
 

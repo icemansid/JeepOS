@@ -753,10 +753,39 @@ automatic application restart, and persistent rotating
 application logging have been implemented and validated
 within the documented development scope.
 
+Integrated stationary physical vehicle telemetry
+testing was completed on December 5, 2026.
+
+The production application successfully demonstrated
+all nine telemetry measurements, automatic ECU
+communication recovery, physical USB adapter recovery,
+and graceful shutdown.
+
+Physical vehicle operation was also validated using
+a temporary systemd override with the OBD-II source
+and terminal display backend.
+
+See the [Physical Vehicle Validation Report](validation.md)
+for detailed results, measured performance, engineering
+observations, and deferred validation.
+
+See the [Vehicle Configuration Guide](vehicle.md) for
+verified vehicle compatibility and diagnostic procedures.
+
+See the [Systemd Service Guide](systemd.md) for temporary
+physical vehicle service configuration and restoration.
+
 Remaining production deployment activities include:
 
-- Integrated physical vehicle testing
+- Investigation of periodic J1850 communication errors
+- Refinement of ECU connectivity and sensor status reporting
+- Native graphical validation with live vehicle telemetry
 - Composite video configuration and validation
+- Final production display selection and integration
+- Moving-vehicle telemetry validation
 - Automotive power management
+- Automatic boot startup using the physical OBD-II source
+- Unexpected power-loss resilience
+- Long-term unattended vehicle operation
 - Final vehicle installation
 - Home Assistant integration

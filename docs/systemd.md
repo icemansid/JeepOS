@@ -23,9 +23,12 @@ The service provides:
 - Completed JeepOS installation
 - Functional Python virtual environment
 - Native SDL2 and Pygame installation
-- Available DRM-compatible display output
+- Available DRM-compatible display output when using
+  the native graphical backend
 - Appropriate video, render, input, and dialout
   group membership
+- Compatible USB OBD-II adapter when using the
+  physical vehicle data source
 
 ## Service Definition
 
@@ -105,6 +108,123 @@ View recent application logs:
 Follow application logs across rotation:
 
     tail -F /var/log/jeepos/jeepos.log
+
+## Physical Vehicle Service Configuration
+
+The repository service definition defaults to simulated
+telemetry and native graphical output.
+
+Physical vehicle operation can be tested without modifying
+the repository service definition by creating a temporary
+systemd drop-in override.
+
+### Enable Temporary Vehicle Mode
+
+Stop the existing service:
+
+    sudo systemctl stop jeepos.service
+
+Create the service override directory:
+
+    sudo mkdir -p /etc/systemd/system/jeepos.service.d
+
+Verify that vehicle-test.conf does not already exist
+before creating the temporary override.
+
+Create the temporary override:
+
+    sudo tee /etc/systemd/system/jeepos.service.d/vehicle-test.conf >/dev/null <<'EOF'
+    [Service]
+    ExecStart=
+    ExecStart=/home/pi/jeep-display/.venv/bin/python -m src.main --source obd --display terminal
+    EOF
+
+Adjust the Python executable path if the installation
+directory differs from the example configuration.
+
+The empty ExecStart assignment clears the original
+command before assigning the replacement command.
+
+Reload and verify the service configuration:
+
+    sudo systemctl daemon-reload
+    sudo systemd-analyze verify jeepos.service
+    systemctl cat jeepos.service
+
+Start the service:
+
+    sudo systemctl start jeepos.service
+
+Inspect service state and restart counters:
+
+    systemctl show jeepos.service -p ActiveState -p SubState -p MainPID -p NRestarts
+
+Monitor physical vehicle communication:
+
+    tail -F /var/log/jeepos/jeepos.log
+
+The terminal backend does not require HDMI or another
+physical display connection.
+
+The terminal dashboard is not intended to provide a
+live interactive display through the systemd journal.
+
+The application log provides connection transitions,
+diagnostic command activity, and shutdown events.
+
+### Ignition-Off Operation
+
+The USB OBD-II adapter may remain accessible while
+the vehicle ECU is unavailable.
+
+JeepOS continues automatic connection attempts using
+the configured five-second reconnection delay.
+
+The systemd service can remain active while the
+application connection supervisor is reconnecting.
+
+An active systemd service does not necessarily indicate
+that valid ECU telemetry is available.
+
+Application-level connection recovery is separate from
+systemd process-level failure recovery.
+
+### Restore Original Service Configuration
+
+Stop the service:
+
+    sudo systemctl stop jeepos.service
+
+Remove only the temporary vehicle-mode override:
+
+    sudo rm /etc/systemd/system/jeepos.service.d/vehicle-test.conf
+
+Reload and verify the restored configuration:
+
+    sudo systemctl daemon-reload
+    sudo systemd-analyze verify jeepos.service
+    systemctl cat jeepos.service
+
+Verify the installed base service definition:
+
+    cmp deployment/systemd/jeepos.service /etc/systemd/system/jeepos.service
+
+This comparison assumes the installed base service
+has not been intentionally customized.
+
+The original simulator and graphical display
+configuration is restored when no other overrides
+modify ExecStart.
+
+The temporary override does not change whether
+automatic startup is enabled.
+
+Leave automatic startup disabled during initial
+physical vehicle testing.
+
+Do not run another JeepOS instance against the same
+OBD-II adapter or application log file while the
+service is active.
 
 ## Automatic Startup
 
@@ -315,15 +435,76 @@ SIGTERM shutdown and exit code 0 before both boots.
 These measurements apply to the tested Raspberry Pi 3
 development configuration.
 
+### Physical Vehicle Service Validation
+
+Date: December 5, 2026
+
+Physical vehicle service operation was validated using
+a Raspberry Pi 3, Vgate vLinker FS USB adapter, and
+2004 Jeep Wrangler with a 4.0L inline-six engine.
+
+The service used the physical OBD-II source and
+terminal backend through a temporary systemd override.
+
+| Validation | Result |
+|---|---|
+| Physical USB adapter discovery | Passed |
+| Ignition-off service startup | Passed |
+| Automatic ECU communication recovery | Passed |
+| Application process retained during recovery | Passed |
+| Supported commands discovered after recovery | 48 |
+| Final ECU connection initialization | 2.018 seconds |
+| Polling activity for all nine telemetry commands | Passed |
+| Persistent physical vehicle logging | Passed |
+| Unexpected systemd restarts | 0 |
+| Graceful systemctl stop duration | 476 ms |
+| Application shutdown duration | 18 ms |
+| Normal shutdown exit code | 0 |
+| Serial device release | Passed |
+| Remaining application processes | None |
+| Service configuration restoration | Passed |
+
+The service remained active during ignition-off ECU
+unavailability and established vehicle communication
+automatically after ignition recovery.
+
+No manual service restart was required.
+
+The exact ignition-on-to-connection interval was not
+independently measured.
+
+A recent application log sample contained 198 polling
+requests distributed across all nine telemetry commands.
+
+INFO-level service logging confirmed polling activity
+but did not independently verify every decoded value
+or its freshness.
+
+All nine measurement values and freshness indicators
+were verified separately during interactive physical
+vehicle testing.
+
+The temporary override was removed following validation.
+The original simulator and graphical configuration was
+restored, and the service was left inactive and disabled.
+
+See the [Physical Vehicle Validation Report](validation.md)
+for detailed results and engineering observations.
+
 ## Current Limitations
 
-Service validation uses simulated telemetry and HDMI
-video output.
+Native graphical service validation used simulated
+telemetry and HDMI video output.
+
+Physical vehicle service validation used the terminal
+backend without a connected display.
 
 The following require additional validation:
 
-- Physical OBD-II shutdown behavior
-- Integrated physical vehicle operation
+- Native graphical service operation with live vehicle telemetry
+- Automatic boot startup using the physical OBD-II source
+- Moving-vehicle telemetry operation
+- Automotive power and ignition management
 - Composite video output
 - Repeated signals during application cleanup
 - Unexpected power-loss resilience
