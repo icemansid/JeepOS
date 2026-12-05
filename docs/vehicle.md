@@ -179,6 +179,89 @@ The service automatically established ECU communication
 after ignition-off startup and stopped gracefully
 without unexpected systemd restarts.
 
+## Comprehensive OBD-II Diagnostic Inventory
+
+An expanded read-only diagnostic investigation
+was completed on December 5, 2026.
+
+The investigation identified 48 library-supported
+commands, of which 47 were permitted by the
+read-only diagnostic utility.
+
+All 21 discovered Mode 01 commands returned
+data with the engine running.
+
+Additional verified diagnostic capabilities include:
+
+| Measurement | Command | Verified |
+|---|---|---|
+| Short-term fuel trim Bank 1 | 0106 | Yes |
+| Long-term fuel trim Bank 1 | 0107 | Yes |
+| Short-term fuel trim Bank 2 | 0108 | Yes |
+| Long-term fuel trim Bank 2 | 0109 | Yes |
+| Oxygen sensor B1S1 voltage | 0114 | Yes |
+| Oxygen sensor B1S2 voltage | 0115 | Yes |
+| Oxygen sensor B2S1 voltage | 0118 | Yes |
+| Oxygen sensor B2S2 voltage | 0119 | Yes |
+| Fuel system status | 0103 | Yes |
+| Oxygen sensor configuration | 0113 | Response received |
+| OBD compliance standard | 011C | Yes |
+| MIL and readiness status | 0101 | Decoding required |
+| Stored trouble codes | 03 | Empty list returned |
+| Pending trouble codes | 07 | Empty list returned |
+
+These additional measurements are not currently
+implemented in the production JeepOS application.
+
+### Extended Fuel System Sampling
+
+An approximately 30-second warm-idle sampling
+test produced the following results:
+
+| Measurement | Result |
+|---|---:|
+| Total requests | 282 |
+| Successful requests | 280 |
+| No-data responses | 2 |
+| Request success rate | 99.29% |
+| Request throughput | 9.38 per second |
+| Mean oxygen sensor response | 96.34 ms |
+| Mean fuel trim response | 99.71 ms |
+
+Both reported fuel systems operated in closed
+loop during all six fuel status observations.
+
+All four oxygen sensors and all four fuel trim
+measurements returned usable data.
+
+### Polling Capacity
+
+The previous production polling benchmark
+estimated sequential polling utilization
+at approximately 80.7%.
+
+Adding fuel trim, fuel system status, and
+MIL monitoring at proposed reduced polling
+frequencies would increase estimated
+utilization to approximately 87.5%.
+
+Continuously polling all four oxygen sensors
+at one-second intervals would require
+approximately 38.5% additional polling time.
+
+Separate polling profiles are recommended
+to preserve primary dashboard responsiveness.
+
+These estimates are not measurements of
+physical vehicle bus occupancy.
+
+Combined production polling workloads
+remain unverified.
+
+See the [OBD-II Diagnostic Inventory](obd-inventory.md)
+for the complete investigation, measurements,
+response time benchmarks, and recommendations.
+
 ## Unsupported Commands
 
 - FUEL_LEVEL
@@ -211,9 +294,23 @@ without unexpected systemd restarts.
   verification of the vehicle battery condition.
 - Long-term unattended vehicle operation remains unverified.
 - Automotive power management remains under development.
+- Additional diagnostic measurements are not yet
+  implemented in the production application.
+- Legacy Mode 06 monitoring is restricted by the
+  installed python-OBD library.
+- Freeze-frame data validity requires further investigation.
+- Mode 09 supported PID discovery produced inconsistent
+  responses.
+- MIL and emissions readiness status require improved
+  decoding and serialization.
+- Combined diagnostic polling workloads require
+  physical vehicle validation.
+- Manufacturer-specific diagnostic capabilities
+  remain unexplored.
 
 ## Additional Documentation
 
+- [OBD-II Diagnostic Inventory](obd-inventory.md)
 - [Physical Vehicle Validation Report](validation.md)
 - [Installation Guide](installation.md)
 - [Systemd Service Guide](systemd.md)

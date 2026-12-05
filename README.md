@@ -41,6 +41,8 @@ desktop environment, internet connection, or external cloud services.
 - Automatic connection recovery.
 - Communication statistics and diagnostics.
 - Thread-safe telemetry caching.
+- Physical validation of SAE J1850 VPW communication.
+- Comprehensive read-only OBD-II diagnostic investigation.
 
 ### Graphical Dashboard
 
@@ -86,6 +88,34 @@ and ECU responsiveness.
 
 Battery voltage is obtained from the OBD-II adapter and is
 not included in ECU communication health calculations.
+
+### Additional Diagnostic Capabilities
+
+A comprehensive read-only OBD-II investigation
+performed on December 5, 2026 identified 48
+library-supported commands.
+
+All 21 discovered Mode 01 commands returned
+data with the engine running.
+
+Additional verified diagnostic capabilities include:
+
+- Short-term fuel trims for both fuel control banks.
+- Long-term fuel trims for both fuel control banks.
+- Four oxygen sensor voltage measurements.
+- Fuel system open-loop and closed-loop status.
+- Stored and pending diagnostic trouble code retrieval.
+- OBD compliance information.
+
+MIL status, emissions readiness information,
+and oxygen sensor configuration also returned
+responses requiring further decoding or validation.
+
+These additional diagnostic capabilities are
+not yet implemented in the production dashboard.
+
+See the [OBD-II Diagnostic Inventory](docs/obd-inventory.md)
+for the complete findings.
 
 ## Hardware
 
@@ -203,6 +233,7 @@ vehicle telemetry arrives at a lower frequency.
     |
     |-- docs/
     |   |-- installation.md
+    |   |-- obd-inventory.md
     |   |-- systemd.md
     |   |-- validation.md
     |   `-- vehicle.md
@@ -620,6 +651,53 @@ disconnection without restarting the application process.
 Intermittent J1850 BUS ERROR messages were observed
 during diagnostic logging and remain under investigation.
 
+An additional read-only diagnostic investigation
+on December 5, 2026 demonstrated:
+
+| Measurement | Result |
+|---|---:|
+| Library-supported commands | 48 |
+| Permitted read-only commands | 47 |
+| Successful engine-running Mode 01 commands | 21 of 21 |
+| Extended sampling duration | Approximately 30 seconds |
+| Extended sampling requests | 282 |
+| Successful sampling requests | 280 |
+| Sampling request success rate | 99.29% |
+| Sequential request throughput | 9.38 per second |
+| Mean oxygen sensor response | 96.34 ms |
+| Mean fuel trim response | 99.71 ms |
+
+The extended diagnostic sampling test was
+performed independently of the production
+JeepOS application.
+
+The existing telemetry polling configuration
+has an estimated sequential polling utilization
+of approximately 80.7%.
+
+Adding fuel trims, fuel system status, and MIL
+monitoring at proposed reduced polling rates
+would increase estimated utilization to 87.5%.
+
+Polling all four oxygen sensors once per second
+would require approximately 38.5% additional
+sequential polling time.
+
+Configurable polling profiles are recommended
+before substantially expanding continuous
+telemetry collection.
+
+These utilization estimates represent request
+execution time rather than physical vehicle
+bus occupancy.
+
+Combined production polling workloads remain
+unverified.
+
+See the [OBD-II Diagnostic Inventory](docs/obd-inventory.md)
+for the complete diagnostic benchmarks and
+polling capacity analysis.
+
 Performance results are specific to the tested hardware,
 software configuration, and observation windows.
 
@@ -682,6 +760,13 @@ remaining validation requirements.
 - [x] Physical vehicle graceful application shutdown
 - [x] Headless vehicle-mode systemd validation
 - [x] Physical vehicle validation documentation
+- [x] Comprehensive read-only OBD-II command discovery
+- [x] Ignition-on, engine-off diagnostic inventory
+- [x] Engine-running diagnostic inventory
+- [x] Physical fuel trim and oxygen sensor validation
+- [x] Extended warm-idle diagnostic sampling
+- [x] Diagnostic response time benchmarking
+- [x] Expanded telemetry polling capacity analysis
 
 ### In Progress
 
@@ -691,6 +776,18 @@ remaining validation requirements.
 
 - [ ] Investigate periodic J1850 communication errors
 - [ ] Refine ECU connectivity and sensor status reporting
+- [ ] Preserve communication statistics across reconnects
+- [ ] Fuel trim telemetry implementation
+- [ ] Fuel system status monitoring
+- [ ] MIL and emissions readiness monitoring
+- [ ] Configurable diagnostic polling profiles
+- [ ] On-demand stored and pending trouble code viewer
+- [ ] Dedicated oxygen sensor diagnostics
+- [ ] Combined diagnostic polling workload validation
+- [ ] Freeze-frame data validation
+- [ ] Legacy J1850 Mode 06 diagnostic research
+- [ ] Mode 09 discovery consistency investigation
+- [ ] Manufacturer-specific read-only diagnostic research
 - [ ] Native graphical validation with live vehicle telemetry
 - [ ] Composite video validation
 - [ ] Final production display selection and integration
@@ -715,12 +812,29 @@ diagnostic trouble codes.
 Displayed measurements and warning thresholds must be
 validated before relying on them during vehicle operation.
 
+The available sequential J1850 polling capacity
+limits the number and frequency of continuously
+monitored diagnostic measurements.
+
+Additional diagnostic capabilities require
+appropriate polling schedules and physical
+vehicle validation before production use.
+
+Diagnostic measurements must not be interpreted
+as definitive evidence of mechanical component
+health without appropriate diagnostic procedures.
+
+Raw diagnostic reports and unique vehicle or
+adapter identifiers must not be published
+in the public project repository.
+
 ## Additional Documentation
 
 - [Vehicle hardware and communication findings](docs/vehicle.md)
 - [Installation guide](docs/installation.md)
 - [Systemd service guide](docs/systemd.md)
 - [Physical vehicle validation report](docs/validation.md)
+- [OBD-II diagnostic inventory](docs/obd-inventory.md)
 
 ## OBD-II Adapter Selection
 
