@@ -196,12 +196,18 @@ vehicle telemetry arrives at a lower frequency.
     |   `-- workflows/
     |       `-- tests.yml
     |
+    |-- deployment/
+    |   `-- systemd/
+    |       `-- jeepos.service
+    |
     |-- docs/
     |   |-- installation.md
+    |   |-- systemd.md
     |   `-- vehicle.md
     |
     |-- src/
     |   |-- main.py
+    |   |-- shutdown.py
     |   |
     |   |-- obd/
     |   |   |-- adapter.py
@@ -229,7 +235,10 @@ vehicle telemetry arrives at a lower frequency.
     `-- tests/
         |-- Hardware and interactive tests
         `-- unit/
-            `-- Automated unit tests
+            |-- test_shutdown.py
+            |-- test_shutdown_process.py
+            |-- test_supervisor_shutdown.py
+            `-- Other automated unit tests
 
 ## Installation
 
@@ -369,6 +378,41 @@ connecting to a vehicle.
 Headless mode renders without a physical display.
 Use Ctrl+C to terminate the application.
 
+## Systemd Service
+
+JeepOS can run as a non-root systemd-managed service
+with native KMSDRM graphics, graceful shutdown, and
+automatic recovery from application failures.
+
+The initial service configuration uses simulated
+telemetry and a 1024 x 768 graphical display.
+
+Install the service:
+
+    sudo systemd-analyze verify deployment/systemd/jeepos.service
+
+    sudo install -m 644 deployment/systemd/jeepos.service /etc/systemd/system/jeepos.service
+
+    sudo systemctl daemon-reload
+    sudo systemctl start jeepos.service
+
+Manage the service:
+
+    sudo systemctl stop jeepos.service
+    sudo systemctl restart jeepos.service
+    systemctl status jeepos.service --no-pager
+    sudo journalctl -u jeepos.service -n 50 --no-pager
+
+A compatible display output must be available when
+using KMSDRM.
+
+Automatic boot startup is not enabled during initial
+service validation.
+
+See the [Systemd Service Guide](docs/systemd.md)
+for configuration, troubleshooting, and validation
+details.
+
 ## Keyboard Controls
 
 | Key | Action |
@@ -442,7 +486,7 @@ Monitor application events continuously:
 
 ## Testing
 
-JeepOS currently includes 392 automated regression tests.
+JeepOS currently includes 421 automated regression tests.
 
 GitHub Actions runs the hardware-independent regression
 suite for changes to the main branch and pull requests.
@@ -521,16 +565,22 @@ and software configuration.
 - [x] Automated installer implementation
 - [x] Installer repeatability and static analysis
 
+- [x] Automated fresh operating system installation
+- [x] Centralized graceful shutdown handling
+- [x] SIGTERM and SIGINT support
+- [x] Connection supervisor shutdown hardening
+- [x] Process-level shutdown regression testing
+- [x] Systemd service deployment
+- [x] Native graphical service validation
+- [x] Automatic application crash recovery
+
 ### In Progress
 
-- [ ] Automated fresh operating system installation validation
 - [ ] Deployment configuration
 
 ### Planned
 
 - [ ] Automatic startup through systemd
-- [ ] Graceful service shutdown
-- [ ] Automatic application restart
 - [ ] Log rotation
 - [ ] Integrated physical vehicle testing
 - [ ] Composite video validation
@@ -555,6 +605,7 @@ validated before relying on them during vehicle operation.
 
 - [Vehicle hardware and communication findings](docs/vehicle.md)
 - [Installation guide](docs/installation.md)
+- [Systemd service guide](docs/systemd.md)
 
 ## OBD-II Adapter Selection
 

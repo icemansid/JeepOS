@@ -85,6 +85,22 @@ After automated installation, continue with the hardware
 and application verification procedures in Sections 13
 through 20.
 
+### Optional Systemd Service
+
+After completing installation and verifying native
+graphics operation, JeepOS can be installed as a
+systemd-managed service.
+
+The initial service uses simulated telemetry and
+native KMSDRM graphics.
+
+See the [Systemd Service Guide](systemd.md) for
+installation, service management, shutdown behavior,
+and troubleshooting.
+
+Automatic boot startup should remain disabled until
+service validation is complete.
+
 ### Manual Installation
 
 The following numbered sections document the complete
@@ -544,7 +560,7 @@ Run the complete hardware-independent test suite.
 
     python -m unittest discover -s tests/unit -q
 
-The current development test suite contains 392 passing
+The current development test suite contains 421 passing
 automated regression tests.
 
 The test count will increase as development continues.

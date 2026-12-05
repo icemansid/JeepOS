@@ -13,6 +13,7 @@ from src.obd.simulator import SimulatedVehicle
 from src.obd.mock_vehicle import MockVehicle
 from src.obd.vehicle import OBDVehicle, DEFAULT_PORT
 from src.obd.supervisor import ConnectionSupervisor
+from src.shutdown import ShutdownController
 
 
 def parse_arguments():
@@ -191,6 +192,10 @@ def create_vehicle(args):
     return ConnectionSupervisor(
         vehicle,
         reconnect_interval=args.reconnect_interval,
+        shutdown_timeout=max(
+            30.0,
+            args.timeout + 10.0,
+        ),
     )
 
 
@@ -227,8 +232,11 @@ def render_dashboard(dashboard, vehicle, source):
     )
 
 
-def run_terminal(vehicle, args, console):
+def run_terminal(vehicle, args, console, shutdown=None):
     """Run the terminal display loop."""
+
+    if shutdown is None:
+        shutdown = ShutdownController()
 
     dashboard = TerminalDashboard()
     source = args.source.upper()
@@ -240,7 +248,7 @@ def run_terminal(vehicle, args, console):
         screen=True,
     ) as live:
 
-        while True:
+        while not shutdown.is_requested():
             live.update(
                 render_dashboard(
                     dashboard,
@@ -249,11 +257,14 @@ def run_terminal(vehicle, args, console):
                 )
             )
 
-            time.sleep(args.interval)
+            shutdown.wait(args.interval)
 
 
-def run_graphics(vehicle, args):
+def run_graphics(vehicle, args, shutdown=None):
     """Run the graphical display loop."""
+
+    if shutdown is None:
+        shutdown = ShutdownController()
 
     from src.display.graphics import GraphicsDisplay
     from src.display.dashboard import GraphicalDashboard
@@ -290,7 +301,7 @@ def run_graphics(vehicle, args):
         dt = 1 / args.fps
         running = True
 
-        while running:
+        while running and not shutdown.is_requested():
 
             for event in pygame.event.get():
 
@@ -317,7 +328,7 @@ def run_graphics(vehicle, args):
                     elif event.key == pygame.K_f:
                         show_fps = not show_fps
 
-            if not running:
+            if not running or shutdown.is_requested():
                 break
 
             now = time.monotonic()
@@ -355,6 +366,11 @@ def run_graphics(vehicle, args):
 
 
 def main():
+    with ShutdownController() as shutdown:
+        return run_application(shutdown)
+
+
+def run_application(shutdown):
     args = parse_arguments()
     console = Console()
 
@@ -384,20 +400,32 @@ def main():
     )
 
     try:
-        vehicle = create_vehicle(args)
+        if not shutdown.is_requested():
+            vehicle = create_vehicle(args)
 
-        if not vehicle.connect():
+        if shutdown.is_requested():
+            pass
+
+        elif not vehicle.connect():
             console.print(
                 "[red]Unable to start data source.[/red]"
             )
 
             exit_code = 1
 
+        elif shutdown.is_requested():
+            pass
+
         elif args.display == "graphics":
-            run_graphics(vehicle, args)
+            run_graphics(vehicle, args, shutdown=shutdown)
 
         else:
-            run_terminal(vehicle, args, console)
+            run_terminal(
+                vehicle,
+                args,
+                console,
+                shutdown=shutdown,
+            )
 
     except KeyboardInterrupt:
         console.print("[yellow]JeepOS stopped.[/yellow]")
@@ -412,6 +440,12 @@ def main():
         exit_code = 1
 
     finally:
+        if shutdown.received_signal is not None:
+            logging.info(
+                "Shutdown requested by signal %s",
+                shutdown.received_signal,
+            )
+
         if vehicle is not None:
             try:
                 vehicle.disconnect()

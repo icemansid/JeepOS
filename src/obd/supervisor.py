@@ -1,4 +1,5 @@
 import logging
+from math import isfinite
 
 from threading import Event, Lock, Thread
 
@@ -19,18 +20,27 @@ class ConnectionSupervisor(VehicleDataSource):
         vehicle: OBDVehicle,
         reconnect_interval: float = 5.0,
         monitor_interval: float = 0.25,
+        shutdown_timeout: float = 30.0,
     ):
         if reconnect_interval <= 0 or monitor_interval <= 0:
             raise ValueError("Intervals must be positive")
 
+        if (
+            not isfinite(shutdown_timeout)
+            or shutdown_timeout <= 0
+        ):
+            raise ValueError("Shutdown timeout must be positive")
+
         self.vehicle = vehicle
         self.reconnect_interval = reconnect_interval
         self.monitor_interval = monitor_interval
+        self.shutdown_timeout = shutdown_timeout
 
         self._stop_event = Event()
         self._state_lock = Lock()
         self._lifecycle_lock = Lock()
         self._thread = None
+        self._cleanup_error = None
 
         self._state = ConnectionState.DISCONNECTED
         self._connection_attempts = 0
@@ -66,6 +76,11 @@ class ConnectionSupervisor(VehicleDataSource):
             if self.is_running():
                 return not self._stop_event.is_set()
 
+            if self._cleanup_error is not None:
+                raise RuntimeError(
+                    "Previous vehicle cleanup failed"
+                ) from self._cleanup_error
+
             self._stop_event.clear()
             self._set_state(ConnectionState.CONNECTING)
 
@@ -86,12 +101,19 @@ class ConnectionSupervisor(VehicleDataSource):
             self._stop_event.set()
 
             if self._thread is not None:
-                self._thread.join(timeout=30.0)
+                self._thread.join(
+                    timeout=self.shutdown_timeout
+                )
 
                 if self._thread.is_alive():
                     raise RuntimeError(
                         "Connection supervisor shutdown timed out"
                     )
+
+            if self._cleanup_error is not None:
+                raise RuntimeError(
+                    "Vehicle cleanup failed"
+                ) from self._cleanup_error
 
     def is_connected(self) -> bool:
         return self.state() in (
@@ -167,7 +189,9 @@ class ConnectionSupervisor(VehicleDataSource):
             try:
                 self.vehicle.disconnect()
 
-            except Exception:
+            except Exception as error:
+                self._cleanup_error = error
+
                 logger.exception(
                     "Vehicle cleanup failed"
                 )

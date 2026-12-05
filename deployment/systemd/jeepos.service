@@ -1,0 +1,34 @@
+[Unit]
+Description=JeepOS Vehicle Telemetry Display
+After=local-fs.target systemd-user-sessions.service
+
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+
+User=pi
+Group=pi
+
+WorkingDirectory=/home/pi/jeep-display
+
+Environment=PYTHONUNBUFFERED=1
+Environment=PYGAME_HIDE_SUPPORT_PROMPT=1
+Environment=SDL_AUDIODRIVER=dummy
+
+ExecStart=/home/pi/jeep-display/.venv/bin/python -m src.main --source simulator --display graphics --driver kmsdrm --width 1024 --height 768 --fps 30
+
+Restart=on-failure
+RestartSec=5s
+
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=90s
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=jeepos
+
+[Install]
+WantedBy=multi-user.target
