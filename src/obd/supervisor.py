@@ -41,6 +41,8 @@ class ConnectionSupervisor(VehicleDataSource):
 
         self._stop_event = Event()
         self._state_lock = Lock()
+        self._freeze_frame_lock = Lock()
+        self._freeze_frame_request = None
         self._lifecycle_lock = Lock()
         self._thread = None
         self._cleanup_error = None
@@ -133,6 +135,124 @@ class ConnectionSupervisor(VehicleDataSource):
 
     def read(self) -> VehicleTelemetry:
         return self.vehicle.read()
+
+    def request_freeze_frame(self):
+        """Queue a read-only scan on the supervisor thread."""
+
+        from concurrent.futures import Future
+        from src.obd.freeze_frame_reader import status_report
+
+        with self._freeze_frame_lock:
+
+            if (
+                not self.is_running()
+                or self._stop_event.is_set()
+                or self.state() != ConnectionState.CONNECTED
+            ):
+
+                result = Future()
+
+                result.set_result(
+                    status_report(
+                        "unavailable",
+                        "Verified ECU connection required",
+                    )
+                )
+
+                return result
+
+            if (
+                self._freeze_frame_request is not None
+                and not self._freeze_frame_request.done()
+            ):
+
+                return self._freeze_frame_request
+
+            self._freeze_frame_request = Future()
+
+            return self._freeze_frame_request
+
+    def _service_freeze_frame_request(self):
+        """Execute queued scans using exclusive serial ownership."""
+
+        from src.obd.freeze_frame_reader import status_report
+
+        with self._freeze_frame_lock:
+
+            request = self._freeze_frame_request
+
+            if request is None:
+
+                return
+
+            if not request.set_running_or_notify_cancel():
+
+                self._freeze_frame_request = None
+
+                return
+
+        try:
+
+            if (
+                self._stop_event.is_set()
+                or self.state() != ConnectionState.CONNECTED
+            ):
+
+                report = status_report(
+                    "unavailable",
+                    "Connection interrupted",
+                )
+
+            else:
+
+                report = self.vehicle.scan_freeze_frame(
+                    stop_requested=self._stop_event.is_set
+                )
+
+        except Exception:
+
+            request.set_result(
+                status_report(
+                    "error",
+                    "Freeze-frame scan failed",
+                )
+            )
+
+            raise
+
+        else:
+
+            request.set_result(report)
+
+        finally:
+
+            with self._freeze_frame_lock:
+
+                if self._freeze_frame_request is request:
+
+                    self._freeze_frame_request = None
+
+    def _finish_pending_freeze_frame_request(self):
+        """Cancel requests that cannot be serviced."""
+
+        from src.obd.freeze_frame_reader import status_report
+
+        with self._freeze_frame_lock:
+
+            request = self._freeze_frame_request
+            self._freeze_frame_request = None
+
+        if (
+            request is not None
+            and request.set_running_or_notify_cancel()
+        ):
+
+            request.set_result(
+                status_report(
+                    "unavailable",
+                    "Connection interrupted or stopped",
+                )
+            )
 
     def request_trouble_codes(self):
         """Queue one diagnostic scan without blocking the UI."""
@@ -285,6 +405,7 @@ class ConnectionSupervisor(VehicleDataSource):
         """Release serial ownership before invalidating data."""
 
         self._finish_pending_dtc_request()
+        self._finish_pending_freeze_frame_request()
 
         self.vehicle.disconnect()
         self.vehicle.invalidate_transport_readings()
@@ -338,6 +459,7 @@ class ConnectionSupervisor(VehicleDataSource):
         finally:
             self._stop_event.set()
             self._finish_pending_dtc_request()
+            self._finish_pending_freeze_frame_request()
             try:
                 self._release_transport()
 
@@ -401,6 +523,7 @@ class ConnectionSupervisor(VehicleDataSource):
                     )
 
                     self._finish_pending_dtc_request()
+                    self._finish_pending_freeze_frame_request()
 
                     if not self.vehicle.enter_adapter_only_mode():
                         if not self.vehicle.is_adapter_connected():
@@ -472,6 +595,7 @@ class ConnectionSupervisor(VehicleDataSource):
                     )
 
             self._service_dtc_request()
+            self._service_freeze_frame_request()
 
             self._stop_event.wait(
                 self.monitor_interval

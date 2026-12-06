@@ -425,6 +425,56 @@ class OBDVehicle(VehicleDataSource):
                 self.health.record_failure()
             raise
 
+    def scan_freeze_frame(self, stop_requested=None):
+        """Read stored freeze-frame data with exclusive ownership."""
+
+        from src.obd.freeze_frame_reader import (
+            read_freeze_frame,
+            status_report,
+        )
+
+        if not self.is_connected():
+
+            return status_report(
+                "unavailable",
+                "ECU communication not verified",
+            )
+
+        if not self.poller.is_running():
+
+            return status_report(
+                "unavailable",
+                "Telemetry polling worker unavailable",
+            )
+
+        if stop_requested is not None and stop_requested():
+
+            return status_report(
+                "unavailable",
+                "Freeze-frame request cancelled",
+            )
+
+        if not self.poller.stop(
+            timeout=max(5.0, self.timeout + 2.0)
+        ):
+
+            raise RuntimeError(
+                "Polling worker did not stop; "
+                "freeze-frame request blocked"
+            )
+
+        try:
+
+            return read_freeze_frame(
+                self._connection,
+                stop_requested=stop_requested,
+            )
+
+        finally:
+
+            self.health.reset_for_recovery()
+            self.poller.start()
+
     def scan_trouble_codes(self):
         """Scan DTCs exclusively on the lifecycle owner thread."""
 

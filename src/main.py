@@ -160,6 +160,16 @@ def parse_arguments():
         help="Enable debug logging",
     )
 
+    parser.add_argument(
+        "--freeze-frame-scenario",
+        choices=(
+            "empty", "stored", "partial",
+            "unavailable", "malformed",
+        ),
+        default="empty",
+        help="Simulated freeze-frame scenario",
+    )
+
     args = parser.parse_args()
 
     if not 0.1 <= args.interval <= 60:
@@ -349,6 +359,20 @@ def run_graphics(vehicle, args, shutdown=None):
             scenario=getattr(args, 'dtc_scenario', 'clear'),
         )
 
+        from src.display.freeze_frame_controller import (
+            FreezeFrameController,
+        )
+
+        freeze_frame = FreezeFrameController(
+            vehicle,
+            args.source,
+            scenario=getattr(
+                args,
+                "freeze_frame_scenario",
+                "empty",
+            ),
+        )
+
         telemetry = None
         next_snapshot = 0.0
         dt = 1 / args.fps
@@ -365,6 +389,22 @@ def run_graphics(vehicle, args, shutdown=None):
 
                     if event.key == pygame.K_ESCAPE:
                         running = False
+
+                    elif event.key == pygame.K_h:
+                        freeze_frame.toggle()
+
+                    elif freeze_frame.active and event.key == pygame.K_r:
+                        freeze_frame.request_scan()
+
+                    elif freeze_frame.active and event.key in (
+                        pygame.K_c, pygame.K_d,
+                    ):
+                        freeze_frame.active = False
+
+                    elif freeze_frame.active and event.key in (
+                        pygame.K_LEFT, pygame.K_RIGHT,
+                    ):
+                        pass
 
                     elif event.key == pygame.K_c:
                         dtc.toggle()
@@ -433,6 +473,15 @@ def run_graphics(vehicle, args, shutdown=None):
                         if show_fps
                         else None
                     ),
+                )
+
+            freeze_frame.update()
+
+            if freeze_frame.active:
+
+                freeze_frame.draw(
+                    display.canvas,
+                    dashboard.theme,
                 )
 
             display.present()

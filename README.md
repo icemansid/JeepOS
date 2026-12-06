@@ -521,7 +521,8 @@ details.
 | F | Toggle frame rate indicator |
 | D | Toggle diagnostic page (diagnostics profile) |
 | C | Toggle trouble code viewer |
-| R | Request trouble code scan |
+| H | Toggle historical freeze-frame viewer |
+| R | Request scan on active diagnostic viewer |
 | Left / Right | Navigate trouble code pages |
 | ESC | Exit graphical dashboard |
 | Ctrl+C | Stop application |
@@ -988,7 +989,30 @@ Physical vehicle validation remains pending.
 See the [Trouble Code Viewer Guide](docs/trouble-codes.md)
 for usage, architecture, and validation limitations.
 
+## Historical Freeze-Frame Diagnostics
+
+JeepOS includes an on-demand viewer for historical
+engine operating conditions stored by the vehicle ECU.
+
+The viewer supports twelve historical measurements,
+explicit trigger-code verification, and separate
+classification of missing and unsupported data.
+
+The implementation uses read-only SAE J1850 VPW
+Mode 02 frame-zero requests.
+
+Freeze-frame retrieval is handled by the connection
+supervisor using exclusive serial ownership.
+
+All graphical and retrieval behavior has been validated
+offline. Physical vehicle validation remains pending.
+
+See the [Freeze-Frame Diagnostics Guide](docs/freeze-frame.md)
+for operating instructions and limitations.
+
 ## Additional Documentation
+
+- [Freeze-frame diagnostics](docs/freeze-frame.md)
 
 - [Trouble code viewer](docs/trouble-codes.md)
 
