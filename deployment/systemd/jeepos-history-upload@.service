@@ -1,0 +1,20 @@
+[Unit]
+Description=JeepOS Historical Upload (%i)
+After=network.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/jeep-display
+
+ExecStart=/home/pi/jeep-display/.venv/bin/python -m src.history.scheduled_upload --config /home/pi/.config/jeepos/history-upload-%i.json
+
+TimeoutStartSec=300
+SuccessExitStatus=75
+
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+StandardOutput=journal
+StandardError=journal

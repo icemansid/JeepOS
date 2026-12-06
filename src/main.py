@@ -170,7 +170,34 @@ def parse_arguments():
         help="Simulated freeze-frame scenario",
     )
 
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="Enable local historical recording",
+    )
+
+    parser.add_argument(
+        "--history-db",
+        default=None,
+        help="Override the historical database path",
+    )
+
+    parser.add_argument(
+        "--history-interval",
+        type=float,
+        default=1.0,
+        help="Historical observation interval in seconds",
+    )
+
     args = parser.parse_args()
+
+    if not 0.25 <= args.history_interval <= 60:
+        parser.error(
+            "--history-interval must be between 0.25 and 60"
+        )
+
+    if args.history_db and not args.history:
+        parser.error("--history-db requires --history")
 
     if not 0.1 <= args.interval <= 60:
         parser.error("--interval must be between 0.1 and 60")
@@ -260,11 +287,14 @@ def get_connection_state(vehicle):
     )
 
 
-def render_dashboard(dashboard, vehicle, source):
+def render_dashboard(dashboard, vehicle, source, history=None):
     """Render the existing terminal dashboard."""
 
     telemetry = vehicle.read()
     state = get_connection_state(vehicle)
+
+    if history is not None:
+        history.offer(telemetry, state)
 
     statistics = (
         vehicle.statistics()
@@ -280,7 +310,7 @@ def render_dashboard(dashboard, vehicle, source):
     )
 
 
-def run_terminal(vehicle, args, console, shutdown=None):
+def run_terminal(vehicle, args, console, shutdown=None, history=None):
     """Run the terminal display loop."""
 
     if shutdown is None:
@@ -289,26 +319,30 @@ def run_terminal(vehicle, args, console, shutdown=None):
     dashboard = TerminalDashboard()
     source = args.source.upper()
 
+    def render():
+        if history is None:
+            return render_dashboard(
+                dashboard, vehicle, source
+            )
+
+        return render_dashboard(
+            dashboard, vehicle, source, history
+        )
+
     with Live(
-        render_dashboard(dashboard, vehicle, source),
+        render(),
         console=console,
         refresh_per_second=10,
         screen=True,
     ) as live:
 
         while not shutdown.is_requested():
-            live.update(
-                render_dashboard(
-                    dashboard,
-                    vehicle,
-                    source,
-                )
-            )
+            live.update(render())
 
             shutdown.wait(args.interval)
 
 
-def run_graphics(vehicle, args, shutdown=None):
+def run_graphics(vehicle, args, shutdown=None, history=None):
     """Run the graphical display loop."""
 
     if shutdown is None:
@@ -441,7 +475,11 @@ def run_graphics(vehicle, args, shutdown=None):
 
             now = time.monotonic()
 
-            if telemetry is None or now >= next_snapshot:
+            new_snapshot = (
+                telemetry is None or now >= next_snapshot
+            )
+
+            if new_snapshot:
                 telemetry = vehicle.read()
 
                 next_snapshot = (
@@ -449,6 +487,9 @@ def run_graphics(vehicle, args, shutdown=None):
                 )
 
             state = get_connection_state(vehicle)
+
+            if new_snapshot and history is not None:
+                history.offer(telemetry, state)
 
             dashboard.update(
                 telemetry,
@@ -511,6 +552,7 @@ def run_application(shutdown):
 
 
     vehicle = None
+    history = None
     exit_code = 0
 
     logging.info(
@@ -536,16 +578,28 @@ def run_application(shutdown):
         elif shutdown.is_requested():
             pass
 
-        elif args.display == "graphics":
-            run_graphics(vehicle, args, shutdown=shutdown)
-
         else:
-            run_terminal(
-                vehicle,
-                args,
-                console,
-                shutdown=shutdown,
-            )
+
+            if getattr(args, "history", False) is True:
+
+                from src.history.runtime import start_history
+
+                history = start_history(args)
+
+            options = {"shutdown": shutdown}
+
+            if history is not None:
+                options["history"] = history
+
+            if args.display == "graphics":
+                run_graphics(vehicle, args, **options)
+            else:
+                run_terminal(
+                    vehicle,
+                    args,
+                    console,
+                    **options,
+                )
 
     except KeyboardInterrupt:
         console.print("[yellow]JeepOS stopped.[/yellow]")
@@ -585,6 +639,15 @@ def run_application(shutdown):
                 )
 
                 exit_code = 1
+
+        if history is not None:
+
+            try:
+                history.stop()
+            except Exception:
+                logging.exception(
+                    "Historical recording shutdown failed"
+                )
 
         logging.info(
             "JeepOS stopped with exit code %s",

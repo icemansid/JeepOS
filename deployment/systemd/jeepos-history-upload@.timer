@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic JeepOS Historical Upload (%i)
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=jeepos-history-upload@%i.service
+
+[Install]
+WantedBy=timers.target

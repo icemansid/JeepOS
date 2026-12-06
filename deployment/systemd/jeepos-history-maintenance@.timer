@@ -1,0 +1,11 @@
+[Unit]
+Description=JeepOS Historical Storage Maintenance Timer (%i)
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+AccuracySec=30s
+Unit=jeepos-history-maintenance@%i.service
+
+[Install]
+WantedBy=timers.target

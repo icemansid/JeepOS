@@ -1,0 +1,21 @@
+[Unit]
+Description=JeepOS Historical Storage Maintenance (%i)
+ConditionPathExists=/home/pi/.local/state/jeepos/history/%i.sqlite3
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/jeep-display
+
+ExecStart=/home/pi/jeep-display/.venv/bin/python -m src.history.retention --database /home/pi/.local/state/jeepos/history/%i.sqlite3 --source %i --keep-days 7 --limit 10000 --reclaim-pages 2048 --apply
+
+TimeoutStartSec=120
+SuccessExitStatus=2
+
+Nice=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+StandardOutput=journal
+StandardError=journal

@@ -1118,3 +1118,7 @@ and manual shutdown procedures.
 Automotive power management remains deferred.
 Raspberry Pi power and operating system shutdown
 are currently controlled manually.
+
+## Historical Telemetry
+
+[Historical Vehicle Telemetry](docs/historical-telemetry.md)

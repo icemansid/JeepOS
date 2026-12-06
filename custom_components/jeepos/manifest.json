@@ -1,0 +1,15 @@
+{
+  "domain": "jeepos",
+  "name": "JeepOS",
+  "version": "0.2.0",
+  "documentation": "https://github.com/icemansid/JeepOS",
+  "issue_tracker": "https://github.com/icemansid/JeepOS/issues",
+  "dependencies": [
+    "mqtt"
+  ],
+  "codeowners": [],
+  "config_flow": true,
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "requirements": []
+}

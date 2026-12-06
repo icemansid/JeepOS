@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure JeepOS",
+        "description": "Receive historical JeepOS telemetry using your existing MQTT integration.",
+        "data": {
+          "device": "Vehicle identifier",
+          "source": "Telemetry source"
+        }
+      }
+    },
+    "error": {
+      "invalid_configuration": "Invalid vehicle identifier or telemetry source."
+    },
+    "abort": {
+      "already_configured": "This vehicle and telemetry source are already configured."
+    }
+  }
+}
