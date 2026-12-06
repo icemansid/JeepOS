@@ -99,3 +99,30 @@ Fresh physical vehicle measurement validation remains pending.
 - Historical route visualization
 - Automatic acknowledged-record maintenance
 - Physical composite video validation
+
+## Physical road test validation
+
+Completed December 6, 2026.
+
+- Physical observations recorded: 834
+- Moving vehicle observations: 621
+- Connected observations: 831
+- All nine standard measurements validated
+- Automatic wireless reconnection verified
+- Offline backlog delivered: 679 observations
+- Upload batches: 8
+- Recovery to completed delivery: 28 seconds
+- Pending observations after recovery: 0
+- SQLite database integrity verified
+- Physical Home Assistant graphs verified
+
+Clock quality:
+
+- NTP verified: 804 observations
+- Unverified: 30 observations
+
+Hardware RTC integration remains planned to improve
+timestamp reliability during offline cold starts.
+
+No manual application restart or upload was required
+to recover historical delivery.
