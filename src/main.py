@@ -77,6 +77,19 @@ def parse_arguments():
     )
 
     parser.add_argument(
+        "--dtc-scenario",
+        choices=(
+            "clear",
+            "stored",
+            "pending",
+            "mixed",
+            "unavailable",
+        ),
+        default="clear",
+        help="Simulated trouble-code scenario",
+    )
+
+    parser.add_argument(
         "--driver",
         default="kmsdrm",
         help="SDL video driver",
@@ -219,7 +232,7 @@ def create_vehicle(args):
         reconnect_interval=args.reconnect_interval,
         shutdown_timeout=max(
             30.0,
-            args.timeout + 10.0,
+            args.timeout * 4.0 + 15.0,
         ),
     )
 
@@ -293,6 +306,9 @@ def run_graphics(vehicle, args, shutdown=None):
 
     from src.display.graphics import GraphicsDisplay
     from src.display.dashboard import GraphicalDashboard
+    from src.display.trouble_code_controller import (
+        TroubleCodeController,
+    )
     from src.display.theme import DAY, NIGHT, get_theme
 
     import pygame
@@ -327,6 +343,12 @@ def run_graphics(vehicle, args, shutdown=None):
             dashboard.theme.name,
         )
 
+        dtc = TroubleCodeController(
+            vehicle,
+            source,
+            scenario=getattr(args, 'dtc_scenario', 'clear'),
+        )
+
         telemetry = None
         next_snapshot = 0.0
         dt = 1 / args.fps
@@ -343,6 +365,18 @@ def run_graphics(vehicle, args, shutdown=None):
 
                     if event.key == pygame.K_ESCAPE:
                         running = False
+
+                    elif event.key == pygame.K_c:
+                        dtc.toggle()
+
+                    elif event.key == pygame.K_r and dtc.active:
+                        dtc.request_scan()
+
+                    elif event.key == pygame.K_RIGHT and dtc.active:
+                        dtc.next_page()
+
+                    elif event.key == pygame.K_LEFT and dtc.active:
+                        dtc.previous_page()
 
                     elif event.key == pygame.K_t:
                         dashboard.set_theme(
@@ -383,14 +417,23 @@ def run_graphics(vehicle, args, shutdown=None):
                 connection_state=state,
             )
 
-            dashboard.draw(
-                display.canvas,
-                fps=(
-                    display.get_fps()
-                    if show_fps
-                    else None
-                ),
-            )
+            dtc.update()
+
+            if dtc.active:
+                dtc.draw(
+                    display.canvas,
+                    dashboard.theme,
+                )
+
+            else:
+                dashboard.draw(
+                    display.canvas,
+                    fps=(
+                        display.get_fps()
+                        if show_fps
+                        else None
+                    ),
+                )
 
             display.present()
 

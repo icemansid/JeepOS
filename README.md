@@ -520,6 +520,9 @@ details.
 | T | Toggle day and night themes |
 | F | Toggle frame rate indicator |
 | D | Toggle diagnostic page (diagnostics profile) |
+| C | Toggle trouble code viewer |
+| R | Request trouble code scan |
+| Left / Right | Navigate trouble code pages |
 | ESC | Exit graphical dashboard |
 | Ctrl+C | Stop application |
 
@@ -961,7 +964,33 @@ Raw diagnostic reports and unique vehicle or
 adapter identifiers must not be published
 in the public project repository.
 
+## Read-Only Trouble Code Viewer
+
+JeepOS includes an on-demand graphical diagnostic
+trouble code viewer for stored and pending codes.
+
+Opening the viewer does not initiate a scan.
+Diagnostic requests must be explicitly requested.
+
+The viewer supports simulated diagnostic scenarios,
+day and night themes, and paginated results.
+
+Telemetry polling temporarily pauses during a
+physical diagnostic scan to preserve exclusive
+serial connection ownership.
+
+The implementation is read-only and does not clear
+diagnostic trouble codes.
+
+Offline automated validation has been completed.
+Physical vehicle validation remains pending.
+
+See the [Trouble Code Viewer Guide](docs/trouble-codes.md)
+for usage, architecture, and validation limitations.
+
 ## Additional Documentation
+
+- [Trouble code viewer](docs/trouble-codes.md)
 
 - [Vehicle hardware and communication findings](docs/vehicle.md)
 - [Installation guide](docs/installation.md)

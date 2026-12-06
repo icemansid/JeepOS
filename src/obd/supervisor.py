@@ -1,4 +1,5 @@
 import logging
+from concurrent.futures import Future
 from math import isfinite
 from time import monotonic
 
@@ -8,6 +9,7 @@ from src.obd.health import ConnectionState
 from src.obd.source import VehicleDataSource
 from src.obd.telemetry import VehicleTelemetry
 from src.obd.vehicle import OBDVehicle
+from src.obd.trouble_codes import status_report
 
 
 logger = logging.getLogger(__name__)
@@ -42,6 +44,8 @@ class ConnectionSupervisor(VehicleDataSource):
         self._lifecycle_lock = Lock()
         self._thread = None
         self._cleanup_error = None
+        self._dtc_lock = Lock()
+        self._dtc_future = None
 
         self._state = ConnectionState.DISCONNECTED
         self._connection_attempts = 0
@@ -130,6 +134,100 @@ class ConnectionSupervisor(VehicleDataSource):
     def read(self) -> VehicleTelemetry:
         return self.vehicle.read()
 
+    def request_trouble_codes(self):
+        """Queue one diagnostic scan without blocking the UI."""
+
+        with self._dtc_lock:
+
+            if (
+                not self.is_running()
+                or self._stop_event.is_set()
+                or self.state() != ConnectionState.CONNECTED
+            ):
+                future = Future()
+
+                future.set_result(
+                    status_report(
+                        "unavailable",
+                        "Verified ECU connection required",
+                    )
+                )
+
+                return future
+
+            if (
+                self._dtc_future is not None
+                and not self._dtc_future.done()
+            ):
+                return self._dtc_future
+
+            self._dtc_future = Future()
+
+            return self._dtc_future
+
+    def _service_dtc_request(self):
+        """Process queued diagnostics on the lifecycle owner."""
+
+        with self._dtc_lock:
+            future = self._dtc_future
+
+        if future is None or future.done():
+            return
+
+        if not future.set_running_or_notify_cancel():
+            return
+
+        if (
+            self._stop_event.is_set()
+            or self.state() != ConnectionState.CONNECTED
+        ):
+            future.set_result(
+                status_report(
+                    "unavailable",
+                    "ECU connection unavailable",
+                )
+            )
+
+            return
+
+        try:
+            report = self.vehicle.scan_trouble_codes()
+
+        except Exception as error:
+            future.set_result(
+                status_report(
+                    "error",
+                    str(error),
+                )
+            )
+
+            # Ownership and polling failures must be handled
+            # by the existing supervisor cleanup procedure.
+            raise
+
+        else:
+            future.set_result(report)
+
+    def _finish_pending_dtc_request(self):
+        """Resolve any queued scan during supervisor shutdown."""
+
+        with self._dtc_lock:
+            future = self._dtc_future
+
+        if future is None or future.done():
+            return
+
+        if future.running():
+            return
+
+        if future.set_running_or_notify_cancel():
+            future.set_result(
+                status_report(
+                    "unavailable",
+                    "Connection supervisor stopped",
+                )
+            )
+
     def statistics(self) -> dict:
         with self._state_lock:
             stats = {
@@ -186,6 +284,8 @@ class ConnectionSupervisor(VehicleDataSource):
     def _release_transport(self):
         """Release serial ownership before invalidating data."""
 
+        self._finish_pending_dtc_request()
+
         self.vehicle.disconnect()
         self.vehicle.invalidate_transport_readings()
 
@@ -236,6 +336,8 @@ class ConnectionSupervisor(VehicleDataSource):
             )
 
         finally:
+            self._stop_event.set()
+            self._finish_pending_dtc_request()
             try:
                 self._release_transport()
 
@@ -297,6 +399,8 @@ class ConnectionSupervisor(VehicleDataSource):
                     self._set_state(
                         ConnectionState.RECONNECTING
                     )
+
+                    self._finish_pending_dtc_request()
 
                     if not self.vehicle.enter_adapter_only_mode():
                         if not self.vehicle.is_adapter_connected():
@@ -366,6 +470,8 @@ class ConnectionSupervisor(VehicleDataSource):
                         monotonic()
                         + self.reconnect_interval
                     )
+
+            self._service_dtc_request()
 
             self._stop_event.wait(
                 self.monitor_interval

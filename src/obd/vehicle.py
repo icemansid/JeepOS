@@ -25,6 +25,10 @@ from src.obd.profiles import (
 )
 from src.obd.source import VehicleDataSource
 from src.obd.telemetry import VehicleTelemetry
+from src.obd.trouble_codes import (
+    read_trouble_codes,
+    status_report,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -420,6 +424,43 @@ class OBDVehicle(VehicleDataSource):
             if health_request:
                 self.health.record_failure()
             raise
+
+    def scan_trouble_codes(self):
+        """Scan DTCs exclusively on the lifecycle owner thread."""
+
+        if not self.is_connected():
+            return status_report(
+                "unavailable",
+                "ECU communication unavailable",
+            )
+
+        if not self.poller.is_running():
+            return status_report(
+                "unavailable",
+                "Polling worker unavailable",
+            )
+
+        if not self.poller.stop(
+            timeout=max(5.0, self.timeout + 2.0)
+        ):
+            raise RuntimeError(
+                "Polling worker did not stop; "
+                "diagnostic scan aborted"
+            )
+
+        try:
+            logger.info("Starting read-only trouble-code scan")
+
+            return read_trouble_codes(
+                self._connection
+            )
+
+        finally:
+            self.poller.start()
+
+            logger.info(
+                "Telemetry polling resumed after diagnostic scan"
+            )
 
     def read(self) -> VehicleTelemetry:
         """Return the latest cached telemetry snapshot."""
