@@ -1083,3 +1083,38 @@ JeepOS is distributed under the MIT License.
 Copyright (c) 2026 icemansid.
 
 See the [LICENSE](LICENSE) file for details.
+
+## Validated Automatic Startup
+
+Automatic headless JeepOS startup was physically
+validated on December 6, 2026.
+
+The Raspberry Pi automatically launches JeepOS
+using systemd without requiring an SSH session.
+
+Verified capabilities include:
+
+- Automatic startup following an operating system reboot.
+- Startup without ECU communication.
+- Startup without a connected USB OBD-II adapter.
+- Automatic USB adapter discovery and recovery.
+- Automatic application restart following a crash.
+- Graceful application termination.
+- Persistent application logging.
+
+The measured application startup time was
+23.925 seconds after boot.
+
+Automatic application crash recovery was observed
+after approximately 16 seconds.
+
+The tested systemd override is retained in
+`deployment/systemd/jeepos-headless-startup.conf`.
+
+See the [Automatic Startup Guide](docs/automatic-startup.md)
+for configuration, administration, validation results
+and manual shutdown procedures.
+
+Automotive power management remains deferred.
+Raspberry Pi power and operating system shutdown
+are currently controlled manually.

@@ -1,0 +1,1 @@
+"""JeepOS automotive power management."""
