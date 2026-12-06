@@ -425,6 +425,73 @@ class OBDVehicle(VehicleDataSource):
                 self.health.record_failure()
             raise
 
+    def scan_oxygen(
+        self,
+        duration=15.0,
+        stop_requested=None,
+    ):
+        """Capture oxygen data with exclusive serial ownership."""
+
+        from src.obd.oxygen_reader import capture_oxygen
+
+        from src.obd.oxygen_trace import (
+            OxygenCapture,
+            timestamp,
+            validate_duration,
+        )
+
+        duration = validate_duration(duration)
+
+        def unavailable(detail):
+
+            return OxygenCapture(
+                timestamp(),
+                "obd",
+                "unavailable",
+                0.0,
+                detail=detail,
+            )
+
+        if not self.is_connected():
+
+            return unavailable(
+                "ECU communication not verified"
+            )
+
+        if not self.poller.is_running():
+
+            return unavailable(
+                "Telemetry polling worker unavailable"
+            )
+
+        if stop_requested is not None and stop_requested():
+
+            return unavailable(
+                "Capture cancelled"
+            )
+
+        if not self.poller.stop(
+            timeout=max(5.0, self.timeout + 2.0)
+        ):
+
+            raise RuntimeError(
+                "Polling worker did not stop; "
+                "oxygen sensor capture blocked"
+            )
+
+        try:
+
+            return capture_oxygen(
+                self._connection,
+                duration=duration,
+                stop_requested=stop_requested,
+            )
+
+        finally:
+
+            self.health.reset_for_recovery()
+            self.poller.start()
+
     def scan_freeze_frame(self, stop_requested=None):
         """Read stored freeze-frame data with exclusive ownership."""
 
