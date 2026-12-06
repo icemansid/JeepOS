@@ -341,3 +341,121 @@ validated for production deployment.
 - [Systemd Service Guide](systemd.md)
 - [Installation Guide](installation.md)
 - [Project README](../README.md)
+
+
+## Physical Vehicle Revalidation
+
+Physical revalidation of the revised communication
+and recovery architecture was completed on
+December 5, 2026 using the 2004 Jeep Wrangler
+4.0L, Raspberry Pi 3, and Vgate vLinker FS USB adapter.
+
+These results supersede earlier statements that
+physical communication recovery revalidation
+remained pending.
+
+### Ignition Cycling and Adapter Independence
+
+The application successfully demonstrated:
+
+- Ignition-off startup.
+- Independent adapter and ECU connectivity.
+- Battery voltage monitoring without ECU communication.
+- Verified ECU capability discovery.
+- Automatic ECU connection following ignition activation.
+- Automatic transition to adapter-only operation.
+- Automatic ECU recovery without application restart.
+- Preservation of cumulative communication statistics.
+
+All eight ECU-dependent measurements were correctly
+classified as unavailable in all five recorded
+adapter-only snapshots.
+
+Adapter-reported battery voltage remained fresh
+in all five adapter-only snapshots.
+
+### Engine-Running Validation
+
+| Measurement | Result |
+|---|---:|
+| Recorded application snapshots | 78 |
+| Engine-running snapshots | 38 |
+| Ignition-on, engine-off snapshots | 26 |
+| Telemetry measurements validated | 9 of 9 |
+| Total telemetry requests | 1815 |
+| Successful requests | 1794 |
+| Failed requests | 21 |
+| Overall request success rate | 98.84% |
+| Unexpected request counter decreases | 0 |
+
+The measured request success rate includes
+intentional ignition interruption and recovery.
+
+All nine measurements provided fresh data at
+each of the 38 recorded connected engine-running
+observation points.
+
+Testing was stationary. Moving-vehicle speed
+accuracy remains unverified.
+
+### Engine-Running Measurements
+
+| Measurement | Minimum | Maximum | Average |
+|---|---:|---:|---:|
+| Engine speed, RPM | 889.25 | 1207.75 | 986.12 |
+| Vehicle speed, MPH | 0.00 | 0.00 | 0.00 |
+| Raw throttle, percent | 11.76 | 12.16 | 11.82 |
+| Engine load, percent | 6.67 | 10.59 | 7.57 |
+| Manifold pressure, kPa | 38.00 | 43.00 | 40.16 |
+| Ignition timing, degrees | 0.00 | 7.50 | 5.61 |
+| Coolant temperature, F | 60.80 | 116.60 | 85.48 |
+| Intake temperature, F | 51.80 | 57.20 | 53.88 |
+| Adapter voltage, V | 14.30 | 14.40 | 14.38 |
+
+### Physical USB and Systemd Recovery
+
+Physical USB interruption and vehicle-mode systemd
+operation were validated together using a temporary
+runtime service override.
+
+| Measurement | Result |
+|---|---:|
+| USB recovery after operator confirmation | Approximately 5.3 seconds |
+| Ignition recovery after operator confirmation | Approximately 3.0 seconds |
+| Graceful systemd shutdown | 481 milliseconds |
+| Application exit code | 0 |
+| Unexpected service restarts | 0 |
+| Service process CPU utilization | 7.5% |
+| Process resident memory | Approximately 32.9 MiB |
+| Raspberry Pi temperature | 34.3 C |
+| Thermal throttling | None |
+
+Recovery durations are approximate and relative to
+operator confirmation timestamps rather than
+independently instrumented physical event times.
+
+The original application process remained running
+through USB removal, reinsertion, ignition
+interruption, and ECU recovery.
+
+The serial port was released during graceful shutdown.
+
+The original installed service configuration was
+restored and verified. The service remained inactive
+and disabled following testing.
+
+### Remaining Validation
+
+- Native graphical output with physical vehicle telemetry.
+- Composite video output.
+- Moving-vehicle telemetry accuracy.
+- Long-term unattended operation.
+- Automotive power management.
+- Unexpected power-loss resilience.
+- Investigation of intermittent J1850 communication errors.
+
+Physical recovery validation does not establish that
+the intermittent bus errors have been eliminated.
+
+Raw diagnostic logs and application snapshot reports
+are retained privately outside the public repository.

@@ -344,3 +344,83 @@ for detailed results.
 - [Installation Guide](installation.md)
 - [Systemd Service Guide](systemd.md)
 - [Project README](../README.md)
+
+
+## Vehicle-Specific Throttle Calibration
+
+The factory ECU reports absolute throttle position
+using Mode 01 PID 11.
+
+Physical testing on December 5, 2026 established
+the following calibration endpoints:
+
+| Position | Raw PID byte | ECU percentage | Dashboard percentage |
+|---|---:|---:|---:|
+| Fully closed | 30 | 11.7647% | 0% |
+| Fully open | 190 | 74.5098% | 100% |
+
+The initial calibration investigation captured
+82 valid throttle samples, including 71 samples
+at the closed endpoint and eight samples at the
+fully open endpoint.
+
+The dashboard normalizes physical throttle travel:
+
+    normalized = 100 * (raw_byte - closed_raw) / (open_raw - closed_raw)
+
+The result is constrained to the range 0-100%.
+
+### Configuration
+
+| Environment variable | Default |
+|---|---:|
+| JEEPOS_THROTTLE_CLOSED_RAW | 30 |
+| JEEPOS_THROTTLE_OPEN_RAW | 190 |
+
+Alternative endpoints can be supplied when launching
+JeepOS:
+
+    JEEPOS_THROTTLE_CLOSED_RAW=30 JEEPOS_THROTTLE_OPEN_RAW=190 python -m src.main --source obd --display terminal
+
+Calibration endpoints must satisfy:
+
+    0 <= closed_raw < open_raw <= 255
+
+Setting the endpoints to 0 and 255 restores the
+original ECU percentage mapping.
+
+Calibration is applied only to physical OBD throttle
+measurements presented by the terminal and graphical
+dashboards.
+
+Original telemetry values, timestamps, communication
+statistics, and sensor availability remain unchanged.
+
+Simulator and mock-source measurements are not modified.
+
+Calibration does not change ECU configuration,
+throttle control, or diagnostic polling frequency.
+
+### Physical Calibration Validation
+
+A subsequent physical test captured an ECU throttle
+range of 11.7647% to 74.9020%.
+
+The normalized range was verified as 0% to 100%.
+The slightly higher maximum was correctly constrained
+to 100%.
+
+Missing throttle values remained unavailable during
+adapter-only operation rather than being presented
+as zero.
+
+Twenty-three automated calibration tests passed.
+The complete regression suite passed all 612 tests.
+
+Physical calibration values were validated through
+temporary application snapshot instrumentation.
+Graphical output remains subject to physical display
+integration testing.
+
+See the [Communication Recovery Guide](communication-recovery.md)
+for detailed physical revalidation results.

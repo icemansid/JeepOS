@@ -9,6 +9,7 @@ from src.display.instrument import (
     InstrumentConfig,
 )
 from src.display.theme import DEFAULT_THEME, TYPOGRAPHY
+from src.display.calibration import ThrottleCalibration
 from src.obd.health import ConnectionState
 from src.obd.sensors import SENSORS
 from src.obd.telemetry import SensorStatus
@@ -21,6 +22,9 @@ class GraphicalDashboard:
     HEIGHT = 480
 
     def __init__(self, theme=DEFAULT_THEME):
+        self.throttle_calibration = (
+            ThrottleCalibration.from_environment()
+        )
         self.theme = theme
         self.fonts = FontManager(max_cache_size=512)
 
@@ -191,6 +195,10 @@ class GraphicalDashboard:
             )
         ):
             status = SensorStatus.STALE
+
+        value = self.throttle_calibration.display_value(
+            name, value, self.source
+        )
 
         return value, status
 

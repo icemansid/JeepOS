@@ -5,6 +5,7 @@ from rich.progress_bar import ProgressBar
 from rich.table import Table
 from rich.text import Text
 
+from src.display.calibration import ThrottleCalibration
 from src.obd.health import ConnectionState
 from src.obd.sensors import SENSORS
 from src.obd.telemetry import VehicleTelemetry
@@ -40,6 +41,11 @@ class TerminalDashboard:
         "reconnecting": "yellow",
         "disconnected": "red",
     }
+
+    def __init__(self):
+        self.throttle_calibration = (
+            ThrottleCalibration.from_environment()
+        )
 
     @staticmethod
     def format_value(value, unit="", decimals=1):
@@ -102,6 +108,10 @@ class TerminalDashboard:
                 )
             ):
                 status = "stale"
+
+            value = self.throttle_calibration.display_value(
+                name, value, source
+            )
 
             color = self.STATUS_COLORS.get(status, "white")
 

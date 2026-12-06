@@ -731,6 +731,46 @@ vehicle validation remains required.
 See the [Communication Reliability and Recovery Report](docs/communication-recovery.md)
 for detailed implementation and engineering findings.
 
+## Phase 13B Physical Validation Results
+
+The enhanced adapter and ECU connectivity,
+communication recovery, and vehicle-specific
+throttle calibration implementations were
+physically validated on December 5, 2026.
+
+| Measurement | Result |
+|---|---:|
+| Automated regression tests | 612 passed |
+| New throttle calibration tests | 23 passed |
+| Physical telemetry measurements | 9 of 9 |
+| Physical validation requests | 1815 |
+| Successful requests | 1794 |
+| Overall request success rate | 98.84% |
+| Unexpected counter decreases during ignition cycling | 0 |
+| Verified calibrated throttle range | 0-100% |
+| Approximate USB recovery after confirmation | 5.3 seconds |
+| Approximate ignition recovery after confirmation | 3.0 seconds |
+| Graceful systemd shutdown | 481 ms |
+| Unexpected systemd restarts | 0 |
+
+The throttle dashboard now presents normalized
+physical throttle travel while preserving the
+original ECU percentage in the telemetry layer.
+
+Battery voltage remains available during adapter-only
+operation when the adapter is powered and responsive.
+
+All ECU-dependent measurements were correctly
+classified as unavailable during the recorded
+adapter-only observations.
+
+These results supersede earlier pending physical
+communication recovery validation statements.
+
+See the [Communication Recovery Guide](docs/communication-recovery.md)
+and [Vehicle Configuration Guide](docs/vehicle.md)
+for the complete results and calibration configuration.
+
 ## Development Status
 
 ### Completed
