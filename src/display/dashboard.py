@@ -13,6 +13,7 @@ from src.display.calibration import ThrottleCalibration
 from src.obd.health import ConnectionState
 from src.obd.sensors import SENSORS
 from src.obd.telemetry import SensorStatus
+from src.display.diagnostic_view import diagnostic_rows
 
 
 class GraphicalDashboard:
@@ -33,6 +34,10 @@ class GraphicalDashboard:
         )
 
         self.source = "UNKNOWN"
+
+        self.diagnostics_enabled = False
+        self.show_diagnostics = False
+        self._diagnostic_telemetry = None
 
         self.gauges = {
             "vehicle_speed_mph": AnalogGauge(
@@ -210,6 +215,7 @@ class GraphicalDashboard:
         connection_state=ConnectionState.CONNECTED,
     ):
         self.source = source.upper()
+        self._diagnostic_telemetry = telemetry
         self.connection_state = ConnectionState(
             connection_state
         )
@@ -358,10 +364,142 @@ class GraphicalDashboard:
                 align="midright",
             )
 
+    def toggle_diagnostics(self):
+
+        if not self.diagnostics_enabled:
+            return False
+
+        self.show_diagnostics = not self.show_diagnostics
+
+        return self.show_diagnostics
+
+    def _diagnostic_color(self, row):
+
+        if row.status == "unsupported":
+            return self.theme.muted
+
+        if row.status == "unavailable":
+            return self.theme.danger
+
+        if row.status == "stale":
+            return self.theme.warning
+
+        if row.severity == "danger":
+            return self.theme.danger
+
+        if row.severity == "warning":
+            return self.theme.warning
+
+        return self.theme.text
+
+    def _draw_diagnostic_page(self, target, fps=None):
+
+        summary, monitors = diagnostic_rows(
+            self._diagnostic_telemetry,
+            self.connection_state,
+        )
+
+        panels = (
+            (30, 278, "ENGINE DIAGNOSTICS", summary),
+            (322, 288, "EMISSIONS READINESS", monitors),
+        )
+
+        for x, width, heading, rows in panels:
+
+            rect = (x, 60, width, 384)
+
+            pygame.draw.rect(
+                target,
+                self.theme.panel,
+                rect,
+                border_radius=5,
+            )
+
+            pygame.draw.rect(
+                target,
+                self.theme.border,
+                rect,
+                width=1,
+                border_radius=5,
+            )
+
+            self.fonts.draw(
+                target,
+                heading,
+                (x + 10, 80),
+                16,
+                self.theme.primary,
+                align="midleft",
+                bold=True,
+            )
+
+            pygame.draw.line(
+                target,
+                self.theme.border,
+                (x + 10, 96),
+                (x + width - 10, 96),
+                1,
+            )
+
+            spacing = min(
+                30,
+                324 // max(1, len(rows))
+            )
+
+            for index, row in enumerate(rows):
+
+                y = 111 + index * spacing
+
+                self.fonts.draw(
+                    target,
+                    row.label,
+                    (x + 10, y),
+                    14,
+                    self.theme.text,
+                    align="midleft",
+                )
+
+                self.fonts.draw(
+                    target,
+                    row.display_text,
+                    (x + width - 10, y),
+                    14,
+                    self._diagnostic_color(row),
+                    align="midright",
+                    bold=True,
+                )
+
+        footer = "D: INSTRUMENTS | T: THEME"
+
+        if fps is not None:
+            footer += f" | FPS: {fps:.1f}"
+
+        self.fonts.draw(
+            target,
+            "2004 JEEP WRANGLER",
+            (30, 461),
+            TYPOGRAPHY.footer,
+            self.theme.muted,
+            align="midleft",
+        )
+
+        self.fonts.draw(
+            target,
+            footer,
+            (610, 461),
+            TYPOGRAPHY.footer,
+            self.theme.muted,
+            align="midright",
+        )
+
     def draw(self, target, fps=None):
         target.fill(self.theme.background)
 
         self._draw_header(target)
+
+        if self.show_diagnostics:
+            self._draw_diagnostic_page(target, fps)
+            return
 
         for gauge in self.gauges.values():
             gauge.draw(target)
@@ -381,6 +519,9 @@ class GraphicalDashboard:
         )
 
         footer = self.theme.name.upper()
+
+        if self.diagnostics_enabled:
+            footer = "D: DIAGNOSTICS | " + footer
 
         if fps is not None:
             footer += f" | FPS: {fps:.1f}"

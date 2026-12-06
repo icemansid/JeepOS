@@ -98,24 +98,27 @@ library-supported commands.
 All 21 discovered Mode 01 commands returned
 data with the engine running.
 
-Additional verified diagnostic capabilities include:
+Phase 13C implements an optional diagnostics polling
+profile containing four fuel trim measurements, fuel
+system status, MIL status, reported DTC count and
+emissions readiness information.
 
-- Short-term fuel trims for both fuel control banks.
-- Long-term fuel trims for both fuel control banks.
-- Four oxygen sensor voltage measurements.
-- Fuel system open-loop and closed-loop status.
-- Stored and pending diagnostic trouble code retrieval.
-- OBD compliance information.
+The standard profile remains the default.
 
-MIL status, emissions readiness information,
-and oxygen sensor configuration also returned
-responses requiring further decoding or validation.
+The diagnostic profile is available with all three
+data sources. The terminal dashboard provides a
+diagnostic view, and the graphical dashboard provides
+a separate diagnostic page selected using the D key.
 
-These additional diagnostic capabilities are
-not yet implemented in the production dashboard.
+Offline validation is complete. Combined physical
+diagnostic polling remains unverified.
+
+Stored and pending DTC retrieval and dedicated
+oxygen sensor diagnostics remain planned capabilities.
 
 See the [OBD-II Diagnostic Inventory](docs/obd-inventory.md)
-for the complete findings.
+and [Polling Profiles Guide](docs/polling-profiles.md)
+for detailed findings.
 
 ## Hardware
 
@@ -422,6 +425,30 @@ operation.
 Headless mode renders without a physical display.
 Use Ctrl+C to terminate the application.
 
+### Polling Profiles
+
+JeepOS supports two selectable polling profiles.
+
+| Profile | Configured measurements | Nominal requests/sec |
+|---|---:|---:|
+| Standard (default) | 9 | 6.60 |
+| Diagnostics | 15 | 7.20 |
+
+Start the simulated diagnostic terminal dashboard:
+
+    python -m src.main --source simulator --display terminal --polling-profile diagnostics
+
+Start the physical vehicle diagnostic terminal dashboard:
+
+    python -m src.main --source obd --display terminal --polling-profile diagnostics
+
+In graphical mode, press D to switch between the
+instrument and diagnostic pages when the diagnostics
+profile is enabled.
+
+See the [Polling Profiles Guide](docs/polling-profiles.md)
+for polling intervals, configuration and limitations.
+
 ## Systemd Service
 
 JeepOS can run as a non-root systemd-managed service
@@ -492,6 +519,7 @@ details.
 |-----|--------|
 | T | Toggle day and night themes |
 | F | Toggle frame rate indicator |
+| D | Toggle diagnostic page (diagnostics profile) |
 | ESC | Exit graphical dashboard |
 | Ctrl+C | Stop application |
 
@@ -500,6 +528,7 @@ details.
 | Setting | Default |
 |---------|---------|
 | Data source | simulator |
+| Polling profile | standard |
 | Display type | terminal |
 | Graphical theme | night |
 | Logical canvas | 640x480 |
@@ -672,21 +701,25 @@ The extended diagnostic sampling test was
 performed independently of the production
 JeepOS application.
 
-The existing telemetry polling configuration
-has an estimated sequential polling utilization
+The original telemetry polling configuration
+had an estimated sequential polling utilization
 of approximately 80.7%.
 
-Adding fuel trims, fuel system status, and MIL
-monitoring at proposed reduced polling rates
-would increase estimated utilization to 87.5%.
+Phase 13C reduces estimated utilization to
+74.04% for the optimized standard profile and
+80.04% for the expanded diagnostics profile.
+
+Before polling interval optimization, adding
+fuel trims, fuel status and MIL monitoring was
+estimated to increase utilization to 87.5%.
 
 Polling all four oxygen sensors once per second
 would require approximately 38.5% additional
 sequential polling time.
 
-Configurable polling profiles are recommended
-before substantially expanding continuous
-telemetry collection.
+Configurable polling profiles have now been
+implemented with an initial estimated utilization
+limit of 85%.
 
 These utilization estimates represent request
 execution time rather than physical vehicle
@@ -771,6 +804,26 @@ See the [Communication Recovery Guide](docs/communication-recovery.md)
 and [Vehicle Configuration Guide](docs/vehicle.md)
 for the complete results and calibration configuration.
 
+## Phase 13C Offline Development Results
+
+| Measurement | Result |
+|---|---:|
+| Standard configured sensors | 9 |
+| Diagnostic configured sensors | 15 |
+| Standard nominal requests/sec | 6.60 |
+| Diagnostic nominal requests/sec | 7.20 |
+| Standard estimated utilization | 74.04% |
+| Diagnostic estimated utilization | 80.04% |
+| Automated regression tests | 672 |
+| Offline graphical diagnostic previews | 2 |
+| Sustained mock polling duration | 24 seconds |
+| Successful mock requests | 159 of 159 |
+| Fresh sensors at final observation | 15 of 15 |
+| Observed mock requests/sec | 6.62 |
+
+Combined physical diagnostic polling and native
+composite video operation remain unverified.
+
 ## Development Status
 
 ### Completed
@@ -844,6 +897,15 @@ for the complete results and calibration configuration.
 - [x] Offline J1850 response replay
 - [x] Permanent J1850 response regression coverage
 
+- [x] Optimized throttle and battery polling intervals
+- [x] Configurable standard and diagnostic polling profiles
+- [x] Estimated polling capacity safeguards
+- [x] Fuel trim telemetry implementation and offline validation
+- [x] Fuel status, MIL and emissions readiness implementation
+- [x] Simulated and mock diagnostic profiles
+- [x] Terminal and graphical diagnostic presentation
+- [x] Phase 13C automated offline regression validation
+
 ### In Progress
 
 - [ ] Production display and vehicle configuration
@@ -852,10 +914,6 @@ for the complete results and calibration configuration.
 
 - [ ] Physical investigation of periodic J1850 communication errors
 - [ ] Physical revalidation of Phase 13B communication improvements
-- [ ] Fuel trim telemetry implementation
-- [ ] Fuel system status monitoring
-- [ ] MIL and emissions readiness monitoring
-- [ ] Configurable diagnostic polling profiles
 - [ ] On-demand stored and pending trouble code viewer
 - [ ] Dedicated oxygen sensor diagnostics
 - [ ] Combined diagnostic polling workload validation
@@ -911,6 +969,8 @@ in the public project repository.
 - [Physical vehicle validation report](docs/validation.md)
 - [OBD-II diagnostic inventory](docs/obd-inventory.md)
 - [Communication reliability and recovery report](docs/communication-recovery.md)
+
+- [Polling profiles and diagnostic guide](docs/polling-profiles.md)
 
 ## OBD-II Adapter Selection
 

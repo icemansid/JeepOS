@@ -380,7 +380,8 @@ class TestAdapterLifecycle(unittest.TestCase):
             self.wait_until(
                 lambda: self.vehicle.cache.get_sensor(
                     "battery_voltage"
-                ).successful_requests >= 2
+                ).successful_requests >= 2,
+                timeout=12.0
             )
         )
 

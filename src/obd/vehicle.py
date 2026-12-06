@@ -13,8 +13,16 @@ from src.obd.connectivity import (
     verify_ecu,
 )
 from src.obd.health import ConnectionHealth
+from src.obd.diagnostics import (
+    SensorValue,
+    decode_diagnostic_value,
+)
 from src.obd.poller import SensorPoller
 from src.obd.sensors import SENSORS
+from src.obd.profiles import (
+    DEFAULT_PROFILE,
+    get_polling_profile,
+)
 from src.obd.source import VehicleDataSource
 from src.obd.telemetry import VehicleTelemetry
 
@@ -38,6 +46,10 @@ class OBDVehicle(VehicleDataSource):
         "battery_voltage": "volt",
         "manifold_pressure_kpa": "kilopascal",
         "ignition_timing_deg": "degree",
+        "short_fuel_trim_1_pct": "percent",
+        "long_fuel_trim_1_pct": "percent",
+        "short_fuel_trim_2_pct": "percent",
+        "long_fuel_trim_2_pct": "percent",
     }
 
     def __init__(
@@ -46,6 +58,7 @@ class OBDVehicle(VehicleDataSource):
         baudrate: int = 115200,
         protocol: str = "2",
         timeout: float = 2.0,
+        polling_profile: str = DEFAULT_PROFILE,
     ):
         self.port = port
         self.baudrate = baudrate
@@ -56,7 +69,9 @@ class OBDVehicle(VehicleDataSource):
         self._ecu_verified = False
         self._serial_cleanup_error = None
 
-        self.cache = TelemetryCache()
+        self.polling_profile = polling_profile
+        self.configs = get_polling_profile(polling_profile)
+        self.cache = TelemetryCache(self.configs)
         self.health = ConnectionHealth()
 
         self.poller = SensorPoller(
@@ -178,6 +193,7 @@ class OBDVehicle(VehicleDataSource):
             capabilities = discover_sensor_capabilities(
                 self._connection,
                 bitmap,
+                configs=self.configs,
             )
 
             for name, supported in capabilities.items():
@@ -345,12 +361,13 @@ class OBDVehicle(VehicleDataSource):
     def _read_sensor(
         self,
         name: str,
-    ) -> Optional[float]:
+    ) -> Optional[SensorValue]:
         """Request, convert and monitor an individual sensor."""
 
         from math import isfinite
 
         ecu_request = name != "battery_voltage"
+        health_request = ecu_request and name in SENSORS
 
         try:
             connected = (
@@ -360,22 +377,28 @@ class OBDVehicle(VehicleDataSource):
             )
 
             if not connected:
-                if ecu_request:
+                if health_request:
                     self.health.record_failure()
                 return None
 
             if not self.cache.get_sensor(name).supported:
                 return None
 
-            config = SENSORS[name]
+            config = self.configs[name]
             command = obd.commands[config.command]
 
             response = self._connection.query(command)
 
             if response.is_null():
-                if ecu_request:
+                if health_request:
                     self.health.record_failure()
                 return None
+
+            if config.value_kind != "numeric":
+                return decode_diagnostic_value(
+                    config.value_kind,
+                    response.value,
+                )
 
             converted = response.value.to(
                 self.UNITS[name]
@@ -384,17 +407,17 @@ class OBDVehicle(VehicleDataSource):
             value = float(converted.magnitude)
 
             if not isfinite(value):
-                if ecu_request:
+                if health_request:
                     self.health.record_failure()
                 return None
 
-            if ecu_request:
+            if health_request:
                 self.health.record_success()
 
             return value
 
         except Exception:
-            if ecu_request:
+            if health_request:
                 self.health.record_failure()
             raise
 

@@ -4,6 +4,21 @@ import time
 
 from typing import Optional
 
+from src.obd.diagnostics import SensorValue
+from src.obd.profiles import (
+    FUEL_TRIM_SENSORS,
+    STATUS_SENSORS,
+    ESTIMATED_RESPONSE_SECONDS,
+)
+from src.obd.simulated_diagnostics import (
+    simulated_diagnostics,
+)
+
+DIAGNOSTIC_NAMES = (
+    frozenset(FUEL_TRIM_SENSORS)
+    | frozenset(STATUS_SENSORS)
+)
+
 
 class MockSensorReader:
     """Simulated individual OBD-II sensor requests."""
@@ -40,14 +55,17 @@ class MockSensorReader:
         self._random = random.Random(seed)
         self._start_time = time.monotonic()
 
-    def __call__(self, name: str) -> Optional[float]:
+    def __call__(self, name: str) -> Optional[SensorValue]:
         """Simulate an individual sensor request."""
 
-        if name not in self.RESPONSE_TIMES:
+        if (
+            name not in self.RESPONSE_TIMES
+            and name not in DIAGNOSTIC_NAMES
+        ):
             raise KeyError(name)
 
         if self.simulate_latency:
-            time.sleep(self.RESPONSE_TIMES[name])
+            time.sleep(ESTIMATED_RESPONSE_SECONDS[name])
 
         if not self.connected:
             return None
@@ -56,6 +74,12 @@ class MockSensorReader:
             return None
 
         elapsed = time.monotonic() - self._start_time
+
+        if name in DIAGNOSTIC_NAMES:
+            return simulated_diagnostics(
+                self.engine_running,
+                elapsed,
+            )[name]
 
         if not self.engine_running:
             values = {

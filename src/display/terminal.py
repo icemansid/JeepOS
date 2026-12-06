@@ -8,6 +8,10 @@ from rich.text import Text
 from src.display.calibration import ThrottleCalibration
 from src.obd.health import ConnectionState
 from src.obd.sensors import SENSORS
+from src.display.diagnostic_view import (
+    diagnostic_rows,
+    has_diagnostics,
+)
 from src.obd.telemetry import VehicleTelemetry
 
 
@@ -54,6 +58,80 @@ class TerminalDashboard:
 
         return f"{value:,.{decimals}f} {unit}".strip()
 
+    def render_diagnostics(self, telemetry, source, state):
+
+        summary, monitors = diagnostic_rows(
+            telemetry, state
+        )
+
+        def make_table(title, rows):
+
+            table = Table(
+                title=title,
+                expand=True,
+                show_header=False,
+                box=None,
+            )
+
+            table.add_column(ratio=2)
+            table.add_column(
+                justify="right",
+                ratio=2,
+            )
+
+            for row in rows:
+
+                color = self.STATUS_COLORS.get(
+                    row.status, "white"
+                )
+
+                if row.status == "fresh":
+                    if row.severity == "danger":
+                        color = "red"
+                    elif row.severity == "warning":
+                        color = "yellow"
+                    else:
+                        color = "white"
+
+                table.add_row(
+                    row.label,
+                    Text(row.display_text, style=color),
+                )
+
+            return table
+
+        content = Table.grid(expand=True)
+
+        content.add_column(ratio=1)
+        content.add_column(ratio=1)
+
+        content.add_row(
+            make_table("ENGINE DIAGNOSTICS", summary),
+            make_table("EMISSIONS READINESS", monitors),
+        )
+
+        header = Text(
+            f"{source} | "
+            f"{state.value.upper().replace('_', ' ')}"
+        )
+
+        return Panel(
+            Group(
+                Align.center(header),
+                Text(""),
+                content,
+                Text(""),
+                Align.center(
+                    Text("Read-only diagnostic profile")
+                ),
+            ),
+            title="JeepOS Diagnostics",
+            subtitle="Ctrl+C to exit",
+            border_style=self.CONNECTION_COLORS.get(
+                state.value, "white"
+            ),
+        )
+
     def render(
         self,
         telemetry: VehicleTelemetry,
@@ -63,6 +141,13 @@ class TerminalDashboard:
     ) -> Panel:
 
         statistics = statistics or {}
+
+        if has_diagnostics(telemetry):
+            return self.render_diagnostics(
+                telemetry,
+                source,
+                connection_state,
+            )
 
         table = Table(expand=True, show_header=True)
 

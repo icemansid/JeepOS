@@ -1,5 +1,12 @@
 # JeepOS OBD-II Diagnostic Inventory
 
+> Phase 13C adds an optional diagnostics polling profile.
+> See the [Polling Profiles Guide](polling-profiles.md)
+> for current implementation status.
+> This diagnostic inventory preserves the historical
+> physical investigation and its measured results.
+
+
 ## Overview
 
 Date: December 5, 2026

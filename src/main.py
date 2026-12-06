@@ -12,6 +12,10 @@ from src.obd.health import ConnectionState
 from src.obd.simulator import SimulatedVehicle
 from src.obd.mock_vehicle import MockVehicle
 from src.obd.vehicle import OBDVehicle, DEFAULT_PORT
+from src.obd.profiles import (
+    DEFAULT_PROFILE,
+    POLLING_PROFILES,
+)
 from src.obd.supervisor import ConnectionSupervisor
 from src.shutdown import ShutdownController
 from src.logging_config import configure_logging
@@ -28,6 +32,13 @@ def parse_arguments():
         choices=["simulator", "mock", "obd"],
         default="simulator",
         help="Vehicle telemetry data source",
+    )
+
+    parser.add_argument(
+        "--polling-profile",
+        choices=tuple(POLLING_PROFILES),
+        default=DEFAULT_PROFILE,
+        help="Sensor polling profile",
     )
 
     parser.add_argument(
@@ -172,15 +183,27 @@ def parse_arguments():
 
 
 def create_vehicle(args):
+    profile = getattr(
+        args, "polling_profile", DEFAULT_PROFILE
+    )
+
+    profile_options = (
+        {"polling_profile": profile}
+        if profile != DEFAULT_PROFILE
+        else {}
+    )
+
     if args.source == "simulator":
         return SimulatedVehicle(
             engine_running=not args.engine_off,
+            **profile_options,
         )
 
     if args.source == "mock":
         return MockVehicle(
             engine_running=not args.engine_off,
             failure_rate=args.failure_rate,
+            **profile_options,
         )
 
     vehicle = OBDVehicle(
@@ -188,6 +211,7 @@ def create_vehicle(args):
         baudrate=args.baudrate,
         protocol=args.protocol,
         timeout=args.timeout,
+        **profile_options,
     )
 
     return ConnectionSupervisor(
@@ -287,6 +311,12 @@ def run_graphics(vehicle, args, shutdown=None):
             theme=get_theme(args.theme)
         )
 
+        dashboard.diagnostics_enabled = (
+            getattr(
+                args, "polling_profile", DEFAULT_PROFILE
+            ) == "diagnostics"
+        )
+
         logging.info(
             "Graphics initialized: %s",
             display.information(),
@@ -328,6 +358,9 @@ def run_graphics(vehicle, args, shutdown=None):
 
                     elif event.key == pygame.K_f:
                         show_fps = not show_fps
+
+                    elif event.key == pygame.K_d:
+                        dashboard.toggle_diagnostics()
 
             if not running or shutdown.is_requested():
                 break

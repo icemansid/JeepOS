@@ -5,7 +5,7 @@ from threading import Event, Lock, Thread
 from typing import Callable, Optional
 
 from src.obd.cache import TelemetryCache
-from src.obd.sensors import SENSORS
+from src.obd.diagnostics import SensorValue
 
 
 logger = logging.getLogger(__name__)
@@ -17,22 +17,23 @@ class SensorPoller:
     def __init__(
         self,
         cache: TelemetryCache,
-        reader: Callable[[str], Optional[float]],
+        reader: Callable[[str], Optional[SensorValue]],
     ):
         self.cache = cache
+        self.configs = cache.configs
         self.reader = reader
 
         self._stop_event = Event()
         self._lifecycle_lock = Lock()
         self._selection_lock = Lock()
-        self._enabled_sensors = frozenset(SENSORS)
+        self._enabled_sensors = frozenset(self.configs)
         self._thread: Optional[Thread] = None
 
     def set_enabled_sensors(self, names) -> None:
         """Select sensors eligible for polling."""
 
         selected = frozenset(names)
-        unknown = selected.difference(SENSORS)
+        unknown = selected.difference(self.configs)
 
         if unknown:
             raise ValueError(
@@ -51,7 +52,7 @@ class SensorPoller:
     def enable_all_sensors(self) -> None:
         """Restore polling eligibility for all sensors."""
 
-        self.set_enabled_sensors(SENSORS)
+        self.set_enabled_sensors(self.configs)
 
     def start(self) -> None:
         """Start the background polling thread."""
@@ -116,7 +117,7 @@ class SensorPoller:
 
         next_due = {
             name: now
-            for name in SENSORS
+            for name in self.configs
         }
 
         while not self._stop_event.is_set():
@@ -125,7 +126,7 @@ class SensorPoller:
 
             active = [
                 name
-                for name in SENSORS
+                for name in self.configs
                 if name in enabled
                 and self.cache.get_sensor(name).supported
             ]
@@ -138,7 +139,7 @@ class SensorPoller:
                 active,
                 key=lambda sensor: (
                     next_due[sensor],
-                    SENSORS[sensor].poll_interval,
+                    self.configs[sensor].poll_interval,
                 ),
             )
 
@@ -159,7 +160,7 @@ class SensorPoller:
 
             self._poll_sensor(name)
 
-            interval = SENSORS[name].poll_interval
+            interval = self.configs[name].poll_interval
             finished = time.monotonic()
 
             next_due[name] += interval

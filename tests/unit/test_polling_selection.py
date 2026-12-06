@@ -137,7 +137,8 @@ class TestPollingSelection(unittest.TestCase):
             self.wait_until(
                 lambda: self.cache.get_sensor(
                     "battery_voltage"
-                ).successful_requests >= 2
+                ).successful_requests >= 2,
+                timeout=12.0
             )
         )
 
@@ -229,7 +230,8 @@ class TestPollingSelection(unittest.TestCase):
             self.wait_until(
                 lambda: self.cache.get_sensor(
                     "battery_voltage"
-                ).successful_requests >= 2
+                ).successful_requests >= 2,
+                timeout=12.0
             )
         )
 

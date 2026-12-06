@@ -1,4 +1,9 @@
 from src.obd.cache import TelemetryCache
+from src.obd.sensors import SENSORS
+from src.obd.profiles import (
+    DEFAULT_PROFILE,
+    get_polling_profile,
+)
 from src.obd.health import ConnectionHealth, ConnectionState
 from src.obd.mock_reader import MockSensorReader
 from src.obd.poller import SensorPoller
@@ -14,8 +19,11 @@ class MockVehicle(VehicleDataSource):
         engine_running=True,
         failure_rate=0.05,
         simulate_latency=True,
+        polling_profile=DEFAULT_PROFILE,
     ):
-        self.cache = TelemetryCache()
+        self.polling_profile = polling_profile
+        self.configs = get_polling_profile(polling_profile)
+        self.cache = TelemetryCache(self.configs)
         self.health = ConnectionHealth()
 
         self.reader = MockSensorReader(
@@ -34,7 +42,7 @@ class MockVehicle(VehicleDataSource):
         try:
             value = self.reader(name)
 
-            if name != "battery_voltage":
+            if name in SENSORS and name != "battery_voltage":
                 if value is None:
                     self.health.record_failure()
                 else:
@@ -43,7 +51,7 @@ class MockVehicle(VehicleDataSource):
             return value
 
         except Exception:
-            if name != "battery_voltage":
+            if name in SENSORS and name != "battery_voltage":
                 self.health.record_failure()
             raise
 

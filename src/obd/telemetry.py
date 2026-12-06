@@ -3,6 +3,11 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Optional
 
+from src.obd.diagnostics import (
+    SensorValue,
+    serialize_sensor_value,
+)
+
 
 class SensorStatus(StrEnum):
     FRESH = "fresh"
@@ -15,14 +20,14 @@ class SensorStatus(StrEnum):
 class SensorReading:
     """Individual sensor reading and communication statistics."""
 
-    value: Optional[float] = None
+    value: Optional[SensorValue] = None
     timestamp: Optional[datetime] = None
     supported: bool = True
     successful_requests: int = 0
     failed_requests: int = 0
     consecutive_failures: int = 0
 
-    def update(self, value: float) -> None:
+    def update(self, value: SensorValue) -> None:
         """Store a successful sensor reading."""
         self.value = value
         self.timestamp = datetime.now(timezone.utc)
@@ -67,7 +72,7 @@ class SensorReading:
 
     def as_dict(self) -> dict:
         return {
-            "value": self.value,
+            "value": serialize_sensor_value(self.value),
             "timestamp": (
                 self.timestamp.isoformat()
                 if self.timestamp is not None

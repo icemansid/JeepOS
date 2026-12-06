@@ -210,8 +210,15 @@ Additional verified diagnostic capabilities include:
 | Stored trouble codes | 03 | Empty list returned |
 | Pending trouble codes | 07 | Empty list returned |
 
-These additional measurements are not currently
-implemented in the production JeepOS application.
+Phase 13C implements fuel trims, fuel system status,
+MIL status and emissions readiness in an optional
+diagnostics polling profile.
+
+Combined physical validation remains pending.
+Continuous oxygen sensor voltage polling and dedicated
+DTC retrieval remain deferred.
+
+See the [Polling Profiles Guide](polling-profiles.md).
 
 ### Extended Fuel System Sampling
 

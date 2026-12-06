@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 def discover_sensor_capabilities(
     connection,
     bitmap: BitArray,
+    configs=None,
 ) -> dict[str, bool]:
     """Resolve configured sensors using a verified PID bitmap.
 
@@ -34,7 +35,9 @@ def discover_sensor_capabilities(
 
     capabilities = {}
 
-    for name, config in SENSORS.items():
+    configured = SENSORS if configs is None else configs
+
+    for name, config in configured.items():
         command = obd.commands[config.command]
 
         library_supported = connection.supports(

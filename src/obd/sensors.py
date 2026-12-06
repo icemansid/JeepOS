@@ -10,6 +10,7 @@ class SensorConfig:
     unit: str
     poll_interval: float
     stale_after: float
+    value_kind: str = "numeric"
 
 
 SENSORS = {
@@ -20,7 +21,7 @@ SENSORS = {
         "vehicle_speed_mph", "SPEED", "mph", 0.5, 2.0
     ),
     "throttle_position_pct": SensorConfig(
-        "throttle_position_pct", "THROTTLE_POS", "%", 1.0, 3.0
+        "throttle_position_pct", "THROTTLE_POS", "%", 2.0, 6.0
     ),
     "engine_load_pct": SensorConfig(
         "engine_load_pct", "ENGINE_LOAD", "%", 2.0, 6.0
@@ -38,6 +39,6 @@ SENSORS = {
         "intake_temp_f", "INTAKE_TEMP", "F", 5.0, 15.0
     ),
     "battery_voltage": SensorConfig(
-        "battery_voltage", "ELM_VOLTAGE", "V", 1.0, 3.0
+        "battery_voltage", "ELM_VOLTAGE", "V", 5.0, 15.0
     ),
 }

@@ -1,7 +1,11 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from threading import RLock
-from math import isfinite
+from src.obd.diagnostics import (
+    SensorValue,
+    valid_sensor_value,
+)
+from types import MappingProxyType
 
 from src.obd.sensors import SENSORS
 from src.obd.telemetry import (
@@ -14,15 +18,18 @@ from src.obd.telemetry import (
 class TelemetryCache:
     """Thread-safe storage for vehicle telemetry."""
 
-    def __init__(self):
+    def __init__(self, configs=None):
         self._lock = RLock()
+        self.configs = MappingProxyType(
+            dict(SENSORS if configs is None else configs)
+        )
 
         self._sensors = {
             name: SensorReading()
-            for name in SENSORS
+            for name in self.configs
         }
 
-    def update(self, name: str, value: float) -> None:
+    def update(self, name: str, value: SensorValue) -> None:
         """Store a successful sensor reading."""
 
         with self._lock:
@@ -31,7 +38,10 @@ class TelemetryCache:
             if not sensor.supported:
                 return
 
-            if value is None or not isfinite(value):
+            if not valid_sensor_value(
+                self.configs[name].value_kind,
+                value,
+            ):
                 sensor.record_failure()
                 return
 
@@ -72,7 +82,7 @@ class TelemetryCache:
 
         with self._lock:
             return self._sensors[name].status(
-                max_age_seconds=SENSORS[name].stale_after
+                max_age_seconds=self.configs[name].stale_after
             )
 
     def snapshot(self) -> VehicleTelemetry:
@@ -84,6 +94,7 @@ class TelemetryCache:
             values = {
                 name: sensor.value
                 for name, sensor in sensors.items()
+                if name in SENSORS
             }
 
             timestamps = [

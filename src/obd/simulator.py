@@ -2,14 +2,30 @@ import math
 import time
 from datetime import datetime, timezone
 
-from src.obd.telemetry import VehicleTelemetry
+from src.obd.telemetry import (
+    VehicleTelemetry,
+    SensorReading,
+)
+from src.obd.profiles import (
+    DEFAULT_PROFILE,
+    get_polling_profile,
+)
+from src.obd.simulated_diagnostics import (
+    simulated_diagnostics,
+)
 from src.obd.source import VehicleDataSource
 
 
 class SimulatedVehicle(VehicleDataSource):
     """Generates simulated Jeep telemetry."""
 
-    def __init__(self, engine_running: bool = True):
+    def __init__(
+        self,
+        engine_running: bool = True,
+        polling_profile: str = DEFAULT_PROFILE,
+    ):
+        self.polling_profile = polling_profile
+        self.configs = get_polling_profile(polling_profile)
         self.engine_running = engine_running
         self.start_time = time.monotonic()
         self._connected = False
@@ -25,12 +41,33 @@ class SimulatedVehicle(VehicleDataSource):
     def is_connected(self) -> bool:
         return self._connected
 
+    def _diagnostic_readings(self, elapsed):
+        if self.polling_profile == DEFAULT_PROFILE:
+            return {}
+
+        values = simulated_diagnostics(
+            self.engine_running,
+            elapsed,
+        )
+
+        now = datetime.now(timezone.utc)
+
+        return {
+            name: SensorReading(
+                value=value,
+                timestamp=now if value is not None else None,
+            )
+            for name, value in values.items()
+            if name in self.configs
+        }
+
     def read(self) -> VehicleTelemetry:
 
         if not self._connected:
             return VehicleTelemetry.empty()
 
         elapsed = time.monotonic() - self.start_time
+        sensors = self._diagnostic_readings(elapsed)
 
         if not self.engine_running:
             return VehicleTelemetry(
@@ -44,6 +81,7 @@ class SimulatedVehicle(VehicleDataSource):
                 battery_voltage=12.5,
                 manifold_pressure_kpa=94,
                 ignition_timing_deg=0,
+                sensors=sensors,
             )
 
         throttle = 10 + (8 * math.sin(elapsed / 5))
@@ -72,4 +110,5 @@ class SimulatedVehicle(VehicleDataSource):
             battery_voltage=round(voltage, 2),
             manifold_pressure_kpa=round(manifold, 1),
             ignition_timing_deg=round(timing, 1),
+            sensors=sensors,
         )
