@@ -10,6 +10,14 @@ from .diagnostics import CENTRAL, checksum, describe
 
 
 def log(message):
+    import logging
+
+    if (
+        logging.getLogger().handlers
+        and __name__ != "__main__"
+    ):
+        logging.info("GPS %s", message)
+        return
     print(
         datetime.now(CENTRAL).strftime("%H:%M:%S %Z"),
         message,

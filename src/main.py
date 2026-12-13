@@ -189,6 +189,12 @@ def parse_arguments():
         help="Historical observation interval in seconds",
     )
 
+    parser.add_argument(
+        "--gps",
+        action="store_true",
+        help="Capture GPS time references for shadow comparisons",
+    )
+
     args = parser.parse_args()
 
     if not 0.25 <= args.history_interval <= 60:
@@ -310,7 +316,7 @@ def render_dashboard(dashboard, vehicle, source, history=None):
     )
 
 
-def run_terminal(vehicle, args, console, shutdown=None, history=None):
+def run_terminal(vehicle, args, console, shutdown=None, history=None, gps_reader=None):
     """Run the terminal display loop."""
 
     if shutdown is None:
@@ -319,7 +325,7 @@ def run_terminal(vehicle, args, console, shutdown=None, history=None):
     dashboard = TerminalDashboard()
     source = args.source.upper()
 
-    def render():
+    def render_vehicle():
         if history is None:
             return render_dashboard(
                 dashboard, vehicle, source
@@ -327,6 +333,21 @@ def run_terminal(vehicle, args, console, shutdown=None, history=None):
 
         return render_dashboard(
             dashboard, vehicle, source, history
+        )
+
+    def render():
+
+        panel = render_vehicle()
+
+        if gps_reader is None:
+            return panel
+
+        from rich.console import Group
+        from src.display.gps_status import gps_status
+
+        return Group(
+            panel,
+            gps_status(gps_reader),
         )
 
     with Live(
@@ -553,6 +574,7 @@ def run_application(shutdown):
 
     vehicle = None
     history = None
+    gps = None
     exit_code = 0
 
     logging.info(
@@ -563,6 +585,20 @@ def run_application(shutdown):
 
     try:
         if not shutdown.is_requested():
+            if getattr(args, "gps", False) is True:
+
+                try:
+
+                    from src.gps.capture import start_worker
+
+                    gps = start_worker()
+
+                except Exception:
+
+                    logging.exception(
+                        "GPS startup failed"
+                    )
+
             vehicle = create_vehicle(args)
 
         if shutdown.is_requested():
@@ -594,6 +630,8 @@ def run_application(shutdown):
             if args.display == "graphics":
                 run_graphics(vehicle, args, **options)
             else:
+                if gps is not None:
+                    options["gps_reader"] = gps[2]
                 run_terminal(
                     vehicle,
                     args,
@@ -615,6 +653,9 @@ def run_application(shutdown):
         exit_code = 1
 
     finally:
+        if gps is not None:
+            gps[0].set()
+
         if shutdown.received_signal is not None:
             logging.info(
                 "Shutdown requested by signal %s",
@@ -648,6 +689,9 @@ def run_application(shutdown):
                 logging.exception(
                     "Historical recording shutdown failed"
                 )
+
+        if gps is not None:
+            gps[1].join()
 
         logging.info(
             "JeepOS stopped with exit code %s",
