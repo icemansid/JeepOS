@@ -1,0 +1,33 @@
+[Unit]
+Description=JeepOS GPS Boot Clock Correction
+After=local-fs.target jeepos.service
+
+[Service]
+Type=exec
+
+User=pi
+Group=pi
+
+Environment=HOME=/home/pi
+Environment=TZ=America/Chicago
+
+ExecStart=/usr/bin/python3 -I -B -S -u -c "import sys,runpy; sys.path.insert(0,'/usr/local/lib/jeepos-clock'); runpy.run_module('gps.discipline',run_name='__main__')" --apply
+
+CapabilityBoundingSet=CAP_SYS_TIME
+AmbientCapabilities=CAP_SYS_TIME
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+
+RemainAfterExit=yes
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=jeepos-gps-clock
+
+[Install]
+WantedBy=multi-user.target
