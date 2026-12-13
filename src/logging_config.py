@@ -2,6 +2,10 @@
 
 import logging
 import os
+import time
+from datetime import datetime
+from threading import Lock
+from zoneinfo import ZoneInfo
 
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -16,6 +20,85 @@ LOG_BACKUP_COUNT = 4
 LOG_FORMAT = (
     "%(asctime)s %(levelname)s %(name)s: %(message)s"
 )
+
+
+class CentralFormatter(logging.Formatter):
+    zone = ZoneInfo("America/Chicago")
+
+    def formatTime(self, record, datefmt=None):
+        dt = datetime.fromtimestamp(record.created, self.zone)
+        return f"{dt:%Y-%m-%d %H:%M:%S}.{dt.microsecond // 1000:03d} {dt:%Z}"
+
+
+class RepeatFilter:
+    sources = {
+        "obd.obd", "obd.elm327", "obd.OBDCommand",
+        "src.obd.vehicle", "src.obd.supervisor",
+    }
+    prefixes = (
+        "Sending command: b'0100'", "Sending command: b'0900'",
+        "Sending command: b'ATRV'", "b'0100': Supported PIDs",
+        "No valid data for PID listing command: b'0100'",
+        "finished querying with ", "==========", "Connected Successfully: PORT=",
+        "Initializing ELM327: PORT=", "Using OBD-II adapter:",
+        "No recognized OBD-II adapter found.",
+    )
+    exact = {
+        "Adapter connected, but ECU communication could not be verified",
+        "Adapter-only polling started", "Attempting ECU communication recovery",
+        "querying for supported commands", "Closing connection", "closing port",
+        "Explicit port defined", "Connection state: reconnecting -> adapter_only",
+        "Connection state: adapter_only -> reconnecting",
+        "Connection state: connecting -> reconnecting",
+        "Connection state: reconnecting -> connecting",
+    }
+
+    def __init__(self):
+        self.seen = {}
+        self.lock = Lock()
+
+    def filter(self, record):
+        if (record.name not in self.sources or record.exc_info
+                or record.levelno not in (logging.INFO, logging.WARNING)):
+            return True
+        msg = record.getMessage()
+        with self.lock:
+            if msg == "ECU communication recovered" or msg.endswith(" -> connected"):
+                self.seen.clear()
+                return True
+            if msg not in self.exact and not msg.startswith(self.prefixes):
+                return True
+            key = (record.name, record.levelno, msg)
+            now = time.monotonic()
+            if key not in self.seen and len(self.seen) >= 128:
+                self.seen.pop(next(iter(self.seen)))
+            first, count = self.seen.get(key, (now - 301, 0))
+            if now - first < 300:
+                self.seen[key] = (first, count + 1)
+                return False
+            self.seen[key] = (now, 0)
+            if count:
+                record.msg = f"{msg} [{count} repeats suppressed]"
+                record.args = ()
+            return True
+
+
+def quarantine(path):
+    if path.is_symlink() or not path.is_file():
+        return None
+    with path.open("rb") as f:
+        if not any(b"\x00" in block for block in iter(lambda: f.read(65536), b"")):
+            return None
+    path.chmod(0o600)
+    for number in (1, 2):
+        dest = path.with_name(f"{path.name}.nul.{number}")
+        try:
+            os.link(path, dest)
+        except FileExistsError:
+            continue
+        path.unlink()
+        return f"Preserved log containing NUL bytes at {dest}"
+    return "NUL archive slots full; existing log retained"
 
 
 class JeepOSFileHandler(RotatingFileHandler):
@@ -55,6 +138,11 @@ def configure_logging(debug=False):
 
     log_file = resolve_log_file()
 
+    try:
+        notice = quarantine(log_file)
+    except OSError as exc:
+        notice = f"Log integrity check failed: {exc}"
+
     handler = JeepOSFileHandler(
         filename=log_file,
         maxBytes=MAX_LOG_BYTES,
@@ -63,6 +151,9 @@ def configure_logging(debug=False):
     )
 
     try:
+        handler.setFormatter(CentralFormatter(LOG_FORMAT))
+        if not debug:
+            handler.addFilter(RepeatFilter())
         logging.basicConfig(
             level=logging.DEBUG if debug else logging.INFO,
             format=LOG_FORMAT,
@@ -82,4 +173,6 @@ def configure_logging(debug=False):
     obd_logger.setLevel(logging.NOTSET)
     obd_logger.propagate = True
 
+    if notice:
+        logging.warning("%s", notice)
     return log_file

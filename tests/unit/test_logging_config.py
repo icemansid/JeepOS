@@ -352,6 +352,55 @@ class TestLoggingConfiguration(unittest.TestCase):
                     0o600,
                 )
 
+    def test_central(self):
+        from datetime import datetime, timezone
+        configure_logging()
+        fmt = self.root.handlers[0].formatter
+        r = logging.makeLogRecord({})
+        for month, result in [(1, "06:00:00.000 CST"), (7, "07:00:00.000 CDT")]:
+            r.created = datetime(2026, month, 1, 12, tzinfo=timezone.utc).timestamp()
+            self.assertTrue(fmt.formatTime(r).endswith(result))
+
+    def test_rate_limit(self):
+        configure_logging()
+        log = logging.getLogger("src.obd.vehicle")
+        with patch("src.logging_config.time.monotonic", side_effect=[0, 1, 300]):
+            for _ in range(3):
+                log.info("Attempting ECU communication recovery")
+        data = self.log_path.read_text()
+        self.assertEqual(data.count("Attempting ECU"), 2)
+        self.assertIn("1 repeats suppressed", data)
+
+    def test_bypass(self):
+        for debug in [False, True]:
+            configure_logging(debug)
+            log = logging.getLogger("obd.obd")
+            for _ in range(2):
+                log.error("Closing connection")
+                log.warning("Unexpected condition")
+                log.info("Closing connection")
+        data = self.log_path.read_text()
+        self.assertEqual(data.count("ERROR obd.obd"), 4)
+        self.assertEqual(data.count("Unexpected condition"), 4)
+        self.assertEqual(data.count("INFO obd.obd"), 3)
+
+    def test_nul(self):
+        self.log_path.write_bytes(b"before\0after")
+        configure_logging()
+        backup = Path(str(self.log_path) + ".nul.1")
+        self.assertEqual(backup.read_bytes(), b"before\0after")
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        self.assertNotIn(b"\0", self.log_path.read_bytes())
+
+    def test_slots(self):
+        from src.logging_config import quarantine
+        for n in (1, 2, 3):
+            self.log_path.write_bytes(bytes([0,n]))
+            quarantine(self.log_path)
+        self.assertEqual(self.log_path.read_bytes(), bytes([0,3]))
+        for n in (1,2):
+            self.assertEqual(Path(f"{self.log_path}.nul.{n}").read_bytes(), bytes([0,n]))
+
 
 if __name__ == "__main__":
     unittest.main()
