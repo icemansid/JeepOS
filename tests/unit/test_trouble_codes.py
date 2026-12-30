@@ -200,6 +200,46 @@ class TestDTCRequests(unittest.TestCase):
         self.assertEqual(report.stored.status, "ok")
         self.assertEqual(report.pending.status, "ok")
 
+    def scan_lines(self, stored, pending):
+        parser = SAE_J1850_VPW(["48 6B 10 41 00 BF BE B9 90 00"])
+        replies = {b"03": stored, b"07": pending}
+        self.connection.query.side_effect = lambda cmd: cmd(
+            parser(replies[cmd.command])
+        )
+        return read_trouble_codes(self.connection)
+
+    def test_adapter_no_data_is_unavailable(self):
+        report = self.scan_lines(["NO DATA"], ["NO DATA"])
+        for group in (report.stored, report.pending):
+            self.assertEqual(group.status, "unavailable")
+            self.assertIsNone(group.codes)
+            self.assertIn("NO DATA", group.detail)
+        self.assertNotIn("No codes returned", format_report(report))
+
+    def test_no_data_does_not_hide_pending_code(self):
+        report = self.scan_lines(["NO DATA"], ["48 6B 10 47 03 01 00"])
+        self.assertEqual(report.stored.status, "unavailable")
+        self.assertEqual(report.pending.status, "ok")
+        self.assertEqual(report.pending.codes[0].code, "P0301")
+
+    def test_valid_empty_replies(self):
+        report = self.scan_lines(
+            ["48 6B 10 43 00 00 00 00 00 00 00"],
+            ["48 6B 10 47 00 00 00 00 00 00 00"],
+        )
+        for group in (report.stored, report.pending):
+            self.assertEqual(group.status, "ok")
+            self.assertEqual(group.codes, ())
+
+    def test_conflicting_or_error_lines_stay_errors(self):
+        report = self.scan_lines(
+            ["48 6B 10 43 00 00 00", "NO DATA"],
+            ["DATA ERROR"],
+        )
+        for group in (report.stored, report.pending):
+            self.assertEqual(group.status, "error")
+            self.assertIsNone(group.codes)
+
     def test_unverified_ecu(self):
         self.verify.return_value = None
 

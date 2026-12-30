@@ -24,6 +24,9 @@ and requires verified ECU connectivity.
 
 An empty valid diagnostic response is distinguished
 from an unavailable or unsuccessful diagnostic request.
+If the adapter returns only `NO DATA`, the affected list
+is unavailable. A zero count from the MIL status query
+does not establish whether pending codes exist.
 
 Multiframe pending-code decoding remains limited
 pending additional protocol validation.

@@ -133,6 +133,19 @@ def query_group(connection, command, response_mode):
         if response.command != command:
             raise ValueError("Unexpected response command")
 
+        # python-OBD preserves adapter text as a frame with no payload.
+        # Only a positive ECU reply can establish an empty code list.
+        if all(
+            len(message.frames) == 1
+            and not message.frames[0].data
+            and getattr(message.frames[0], "raw", "").strip().upper() == "NO DATA"
+            for message in response.messages
+        ):
+            return TroubleCodeGroup(
+                "unavailable",
+                detail="Adapter returned NO DATA. Code list unknown.",
+            )
+
         codes = decode_j1850_codes(
             response.messages,
             response_mode,
