@@ -66,6 +66,7 @@ class HistoricalRecorder:
         self.source = source
         self.boot_id = boot_id
         self.profile = profile
+        self.gps_reader = None
 
         self.session_id = str(uuid4())
 
@@ -195,6 +196,12 @@ class HistoricalRecorder:
                 if quality not in CLOCK_QUALITIES:
                     quality = "unverified"
 
+                gps = {}
+                if available and self.source == "obd" and self.gps_reader is not None:
+                    from src.gps.history import gps_readings
+
+                    gps = gps_readings(self.gps_reader, monotonic_ns)
+
                 item = (
                     copy.deepcopy(telemetry),
                     connection_state,
@@ -202,6 +209,7 @@ class HistoricalRecorder:
                     monotonic_ns,
                     kind,
                     quality,
+                    gps,
                 )
 
                 self._queue.put_nowait(item)
@@ -236,6 +244,7 @@ class HistoricalRecorder:
             monotonic_ns,
             kind,
             quality,
+            gps,
         ) = item
 
         payload = serialize_telemetry(
@@ -247,6 +256,8 @@ class HistoricalRecorder:
         )
 
         payload["record_kind"] = kind
+        if gps:
+            payload["sensors"].update(gps)
 
         return HistoryRecord(
             session_id=self.session_id,

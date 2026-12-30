@@ -22,6 +22,13 @@ EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 MEASUREMENTS = MappingProxyType({
     "engine_rpm": ("Engine RPM", "rpm"),
     "vehicle_speed_mph": ("Vehicle Speed", "mph"),
+    "gps_speed_mph": ("GPS Speed", "mph"),
+    "gps_altitude_ft": ("GPS Elevation MSL", "ft"),
+    "gps_course_deg": ("GPS Course", "deg"),
+    "gps_hacc_ft": ("GPS Horizontal Accuracy", "ft"),
+    "gps_satellites": ("GPS Satellites", "sat"),
+    "gps_latitude": ("GPS Latitude", "deg"),
+    "gps_longitude": ("GPS Longitude", "deg"),
     "throttle_position_pct": ("Throttle Position", "%"),
     "engine_load_pct": ("Engine Load", "%"),
     "manifold_pressure_kpa": ("Manifold Pressure", "kPa"),

@@ -195,7 +195,15 @@ def parse_arguments():
         help="Capture GPS time references for shadow comparisons",
     )
 
+    parser.add_argument(
+        "--gps-history",
+        action="store_true",
+        help="Store and upload GPS coordinates with physical OBD history",
+    )
+
     args = parser.parse_args()
+    if args.gps_history and not (args.gps and args.history and args.source == "obd"):
+        parser.error("--gps-history requires --gps --history --source obd")
 
     if not 0.25 <= args.history_interval <= 60:
         parser.error(
@@ -621,6 +629,9 @@ def run_application(shutdown):
                 from src.history.runtime import start_history
 
                 history = start_history(args)
+                if (history is not None and gps is not None
+                        and getattr(args, "gps_history", False) is True):
+                    history.recorder.gps_reader = gps[2]
 
             options = {"shutdown": shutdown}
 
